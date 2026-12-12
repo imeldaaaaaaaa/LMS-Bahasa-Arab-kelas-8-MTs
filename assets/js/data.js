@@ -160,8 +160,32 @@ export const UNITS = [
   }
 ];
 
+export const ISTIMA_QUESTIONS = {
+  hobi: [
+    {q:"Apa hobi favorit Ahmad dalam dialog?",choices:["Menggambar","Membaca","Memasak","Bersepeda"],a:1,why:"Ahmad mengatakan bahwa hobi favoritnya adalah الْقِرَاءَةُ (membaca)."},
+    {q:"Mengapa Ahmad menyukai membaca?",choices:["Menambah pengetahuan dan wawasan","Karena dilakukan setiap malam","Karena tidak membutuhkan waktu","Karena diajarkan Umar"],a:0,why:"Ahmad menyebut membaca menambah pengetahuan dan memperluas wawasan."},
+    {q:"Kapan Umar menggambar?",choices:["Setiap hari","Hari Senin dan Selasa","Hari Sabtu dan Ahad","Hanya saat liburan"],a:2,why:"Umar mengatakan ia menggambar pada hari Sabtu dan Ahad."}
+  ],
+  olahraga: [
+    {q:"Apa olahraga favorit Jamil?",choices:["Berenang","Bola basket","Panahan","Sepak bola"],a:1,why:"Jamil menyebut bola basket sebagai olahraga favoritnya."},
+    {q:"Apa olahraga favorit Rafiq?",choices:["Panahan","Bola voli","Bulu tangkis","Senam"],a:0,why:"Rafiq mengatakan olahraga favoritnya adalah الرِّمَايَةُ (panahan)."},
+    {q:"Jamil ingin menjadi apa pada masa depan?",choices:["Pelatih panahan","Pemain bola basket terkenal","Dokter","Guru olahraga"],a:1,why:"Jamil mengatakan ingin menjadi pemain bola basket terkenal."}
+  ],
+  profesi: [
+    {q:"Apa pekerjaan ayah Khalid yang disebutkan dalam dialog?",choices:["Petani","Dokter","Guru","Insinyur"],a:0,why:"Khalid menyebut ayahnya seorang فَلَّاحٌ (petani)."},
+    {q:"Tanaman apa yang ditanam ayah Khalid?",choices:["Kopi dan teh","Padi dan jagung","Sayur dan buah","Gandum dan kurma"],a:1,why:"Dialog menyebut padi dan jagung sebagai tanaman yang ditanam."},
+    {q:"Khalid ingin menjadi apa?",choices:["Tentara","Dokter","Insinyur","Pilot"],a:2,why:"Khalid menyatakan ingin menjadi مُهَنْدِسًا (insinyur)."}
+  ],
+  kesehatan: [
+    {q:"Kapan Umar bangun untuk menjaga kesehatannya?",choices:["Setelah matahari terbit","Sebelum fajar","Tengah malam","Setelah pulang sekolah"],a:1,why:"Umar mengatakan bahwa ia bangun lebih awal sebelum fajar."},
+    {q:"Apa yang dilakukan Umar setelah bangun?",choices:["Berwudu dan salat Subuh","Bermain sepak bola","Pergi ke pasar","Menonton televisi"],a:0,why:"Umar menyebut berwudu dan melaksanakan salat Subuh."},
+    {q:"Apa yang dimakan Umar setelah membaca Al-Qur'an?",choices:["Makanan cepat saji","Permen","Makanan sehat","Hanya roti"],a:2,why:"Umar mengatakan kemudian ia makan طَعَامًا صِحِّيًّا (makanan sehat)."}
+  ]
+};
+
 export const SECTION_LABELS = [
   {id:"hiwar", label:"Hiwar", arabic:"الحوار", icon:"💬", sub:"Dialog"},
+  {id:"istima", label:"Istima'", arabic:"الاستماع", icon:"🎧", sub:"Menyimak dialog"},
   {id:"mufradat", label:"Mufradat", arabic:"المفردات", icon:"🗂️", sub:"Kosakata"},
   {id:"tarkib", label:"Tarkib", arabic:"التركيب", icon:"🧩", sub:"Tata bahasa"},
   {id:"qiraah", label:"Qira'ah", arabic:"القراءة", icon:"📖", sub:"Bacaan"},

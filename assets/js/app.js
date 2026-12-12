@@ -1,6 +1,6 @@
-import { BOOK_INFO, UNITS, SECTION_LABELS } from "./data.js";
+import { BOOK_INFO, UNITS, SECTION_LABELS, ISTIMA_QUESTIONS } from "./data.js";
 import { loadLocalState, saveLocalState, mergeRemoteState } from "./storage.js";
-import { cloudEnabled, getCloudProgress, saveCloudProgress, saveCloudQuiz } from "./api.js";
+import { cloudEnabled, getCloudProgress, saveCloudProgress, saveCloudQuiz, teacherLogin, verifyTeacherSession } from "./api.js";
 
 const app = document.querySelector("#app");
 let state = loadLocalState();
@@ -13,14 +13,27 @@ let quizSelections = {};
 let quizChecked = false;
 let toastTimeout;
 let showReadingAnswer = false;
+let istimaSelections = {};
+let istimaChecked = false;
+let showIstimaTranscript = false;
+let speechVoices = [];
+let speechVoicesLoaded = false;
+let selectedArabicVoiceURI = "";
+let selectedSpeechRate = 0.82;
+let istimaAudioAvailable = false;
+let teacherLoginError = "";
+let teacherSession = null;
+try { teacherSession = JSON.parse(sessionStorage.getItem("arabicTeacherSession") || "null"); } catch (error) { teacherSession = null; }
+if (teacherSession?.token) view = "guru";
 
+const CORE_SECTIONS = ["hiwar", "istima", "mufradat", "tarkib", "qiraah", "latihan"];
 const unitById = (id) => UNITS.find((unit) => unit.id === id) || UNITS[0];
 const escapeHTML = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
 const sectionDone = (unitId, sectionId) => (state.completedSections[unitId] || []).includes(sectionId);
-const completedCount = (unitId) => (state.completedSections[unitId] || []).filter((id) => ["hiwar", "mufradat", "tarkib", "qiraah", "latihan"].includes(id)).length;
-const unitPercent = (unitId) => Math.round((completedCount(unitId) / 5) * 100);
+const completedCount = (unitId) => (state.completedSections[unitId] || []).filter((id) => CORE_SECTIONS.includes(id)).length;
+const unitPercent = (unitId) => Math.round((completedCount(unitId) / CORE_SECTIONS.length) * 100);
 const totalCompleted = () => UNITS.reduce((sum, unit) => sum + completedCount(unit.id), 0);
-const totalPercent = () => Math.round((totalCompleted() / 20) * 100);
+const totalPercent = () => Math.round((totalCompleted() / (UNITS.length * CORE_SECTIONS.length)) * 100);
 const dateKey = () => new Date().toISOString().slice(0, 10);
 const formatDate = (value) => value ? new Date(value).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "Belum ada aktivitas";
 
@@ -82,22 +95,24 @@ function progressBar(percent, extraClass = "") {
 }
 
 function header() {
-  const nav = [
-    ["home", "Beranda", "⌂"], ["dashboard", "Dashboard", "▦"], ["materi", "Materi", "▤"],
-    ["latihan", "Latihan & Kuis", "✎"], ["progress", "Progres", "◔"], ["guru", "Untuk Guru", "♧"]
-  ];
+  const teacherMode = Boolean(teacherSession?.token);
+  const nav = teacherMode
+    ? [["guru", "Dashboard Guru", "♧"], ["materi", "Materi", "▤"]]
+    : [["home", "Beranda", "⌂"], ["dashboard", "Dashboard", "▦"], ["materi", "Materi", "▤"], ["latihan", "Latihan & Kuis", "✎"], ["progress", "Progres", "◔"], ["teacher-login", "Portal Guru", "♧"]];
   return `
     <header class="site-header">
-      <a class="brand" href="#beranda" data-action="navigate" data-view="home" aria-label="Beranda Bahasa Arab Kelas VIII">
+      <a class="brand" href="#beranda" data-action="navigate" data-view="${teacherMode ? "guru" : "home"}" aria-label="Beranda Bahasa Arab Kelas VIII">
         <img src="/assets/logo.svg" alt="" /><span><strong>Bahasa Arab Kelas VIII</strong><small>MTs · Pembelajaran Interaktif</small></span>
       </a>
       <nav class="main-nav" aria-label="Navigasi utama">
         ${nav.map(([id, label, icon]) => `<button class="nav-link ${view === id ? "active" : ""}" data-action="navigate" data-view="${id}"><span>${icon}</span>${label}</button>`).join("")}
       </nav>
-      <button class="profile-chip" data-action="profile"><span class="avatar">${escapeHTML((state.profile?.name || "S").trim().slice(0,1).toUpperCase())}</span><span><b>${escapeHTML(state.profile?.name || "Siswa")}</b><small>Kelas ${escapeHTML(state.profile?.className || "VIII")}</small></span><span class="chevron">⌄</span></button>
+      ${teacherMode
+        ? `<div class="teacher-account"><span class="teacher-avatar">👩‍🏫</span><span><b>Guru</b><small>${escapeHTML(teacherSession.email || "Akun pengajar")}</small></span><button class="btn btn-secondary teacher-logout" data-action="teacher-logout">Keluar</button></div>`
+        : `<button class="profile-chip" data-action="profile"><span class="avatar">${escapeHTML((state.profile?.name || "S").trim().slice(0,1).toUpperCase())}</span><span><b>${escapeHTML(state.profile?.name || "Siswa")}</b><small>Kelas ${escapeHTML(state.profile?.className || "VIII")}</small></span><span class="chevron">⌄</span></button>`}
       <button class="mobile-menu" data-action="toggle-mobile-nav" aria-label="Buka menu">☰</button>
     </header>
-    <div class="mobile-nav" id="mobile-nav">${nav.map(([id,label]) => `<button data-action="navigate" data-view="${id}">${label}</button>`).join("")}</div>
+    <div class="mobile-nav" id="mobile-nav">${nav.map(([id,label]) => `<button data-action="navigate" data-view="${id}">${label}</button>`).join("")}${teacherMode ? `<button data-action="teacher-logout">Keluar dari akun guru</button>` : ""}</div>
   `;
 }
 
@@ -161,7 +176,7 @@ function renderHome() {
       <div class="section-heading"><div><span class="eyebrow">BELAJAR SAMBIL BERMAIN</span><h2>Aktivitas Interaktif</h2><p>Latih keterampilan bahasa Arab dengan cara yang lebih aktif.</p></div></div>
       <div class="activity-grid">
         <button class="activity-card" data-action="open-unit" data-unit="hobi" data-section="mufradat"><span class="activity-art green-art">🃏</span><b>Flashcard Kosakata</b><small>Hafalkan mufradat dengan kartu interaktif.</small><em>Coba sekarang ↗</em></button>
-        <button class="activity-card" data-action="open-unit" data-unit="olahraga" data-section="hiwar"><span class="activity-art blue-art">🔊</span><b>Audio Listening</b><small>Dengarkan dialog melalui suara bahasa Arab di perangkat.</small><em>Coba sekarang ↗</em></button>
+        <button class="activity-card" data-action="open-unit" data-unit="olahraga" data-section="istima"><span class="activity-art blue-art">🎧</span><b>Istima' · Latihan Menyimak</b><small>Dengarkan dialog bahasa Arab, lalu jawab pertanyaan pemahaman.</small><em>Coba sekarang ↗</em></button>
         <button class="activity-card" data-action="open-unit" data-unit="profesi" data-section="latihan"><span class="activity-art purple-art">🧩</span><b>Latihan Pemahaman</b><small>Uji pemahaman materi dengan soal pilihan ganda.</small><em>Coba sekarang ↗</em></button>
         <button class="activity-card" data-action="open-unit" data-unit="kesehatan" data-section="tarkib"><span class="activity-art gold-art">✍️</span><b>Kenali Pola Kalimat</b><small>Pelajari contoh dan aturan tata bahasa.</small><em>Coba sekarang ↗</em></button>
       </div>
@@ -185,7 +200,7 @@ function renderDashboard() {
       <section class="panel units-panel"><div class="panel-heading"><div><h2>Daftar Unit Pembelajaran</h2><p>Progresmu pada setiap unit.</p></div><span class="subtle-pill">${totalPercent()}% total</span></div>
         <div class="unit-progress-list">${UNITS.map((unit) => `<div class="unit-progress-row"><div class="mini-unit-icon ${unit.color}">${unit.icon}</div><div class="unit-progress-main"><div class="unit-progress-title"><b>Unit ${unit.number}: ${unit.title}</b><span lang="ar" dir="rtl">${unit.arabic}</span></div>${progressBar(unitPercent(unit.id))}</div><strong>${unitPercent(unit.id)}%</strong><button class="icon-button" data-action="open-unit" data-unit="${unit.id}" aria-label="Buka unit">↗</button></div>`).join("")}</div>
       </section>
-      <section class="panel continue-panel"><span class="eyebrow">REKOMENDASI BERIKUTNYA</span><div class="continue-art">${nextUnit.icon}</div><h2>Lanjutkan belajar</h2><p>Teruskan materi <b>Unit ${nextUnit.number}: ${nextUnit.title}</b> untuk meningkatkan pemahamanmu.</p><div class="continue-meta"><span>${completedCount(nextUnit.id)} dari 5 bagian selesai</span><b>${unitPercent(nextUnit.id)}%</b></div>${progressBar(unitPercent(nextUnit.id))}<button class="btn btn-primary full-width" data-action="open-unit" data-unit="${nextUnit.id}">Lanjutkan Unit ${nextUnit.number} ↗</button></section>
+      <section class="panel continue-panel"><span class="eyebrow">REKOMENDASI BERIKUTNYA</span><div class="continue-art">${nextUnit.icon}</div><h2>Lanjutkan belajar</h2><p>Teruskan materi <b>Unit ${nextUnit.number}: ${nextUnit.title}</b> untuk meningkatkan pemahamanmu.</p><div class="continue-meta"><span>${completedCount(nextUnit.id)} dari 6 bagian selesai</span><b>${unitPercent(nextUnit.id)}%</b></div>${progressBar(unitPercent(nextUnit.id))}<button class="btn btn-primary full-width" data-action="open-unit" data-unit="${nextUnit.id}">Lanjutkan Unit ${nextUnit.number} ↗</button></section>
       <section class="panel recent-panel"><div class="panel-heading"><div><h2>Aktivitas Terakhir</h2><p>Hasil kuis yang pernah kamu kerjakan.</p></div><button class="text-link" data-action="navigate" data-view="progress">Semua ↗</button></div>
         ${recent.length ? recent.map((r) => `<div class="recent-row"><span class="recent-icon">📝</span><div><b>${escapeHTML(r.unitTitle || "Latihan unit")}</b><small>${formatDate(r.at)}</small></div><strong>${r.score}/${r.total}</strong></div>`).join("") : `<div class="empty-state"><span>🌱</span><b>Belum ada aktivitas kuis</b><p>Pilih unit dan coba latihan pertamamu.</p></div>`}
       </section>
@@ -209,6 +224,49 @@ function renderHiwar(unit) {
     <div class="tip-box"><b>Petunjuk belajar</b><p>Ikuti dialog dari awal sampai akhir. Coba ulangi setiap kalimat dengan suara lantang dan perhatikan ungkapan yang digunakan.</p></div>
     <button class="btn btn-primary" data-action="complete-section" data-unit="${unit.id}" data-section="hiwar">${sectionDone(unit.id,"hiwar")?"✓ Bagian sudah selesai":"Tandai Hiwar selesai +10 XP"}</button>
     </section><aside class="panel side-note"><span class="side-note-icon">🎧</span><h3>Latihan menyimak</h3><p>Gunakan tombol audio untuk mendengar pembacaan teks Arab melalui fitur suara pada browser/perangkatmu.</p><small>Suara bergantung pada dukungan Arabic voice di perangkat.</small><hr/><b>Halaman buku</b><p>Unit ${unit.number} · halaman ${unit.pages}</p></aside></div>`;
+}
+
+function getArabicVoices() {
+  const voices = speechVoices.length ? speechVoices : (window.speechSynthesis?.getVoices?.() || []);
+  return voices.filter((voice) => String(voice.lang || "").toLowerCase().startsWith("ar"));
+}
+
+function renderIstima(unit) {
+  const questions = ISTIMA_QUESTIONS[unit.id] || [];
+  const answered = Object.keys(istimaSelections).length;
+  const score = questions.reduce((sum, q, i) => sum + (Number(istimaSelections[i]) === q.a ? 1 : 0), 0);
+  const arabicVoices = getArabicVoices();
+  const voiceStatus = istimaAudioAvailable
+    ? "Rekaman MP3 unit ini tersedia dan siap diputar."
+    : arabicVoices.length
+      ? `Suara Arab terdeteksi: ${arabicVoices.length} pilihan tersedia di perangkat.`
+      : speechVoicesLoaded
+        ? "Belum ditemukan suara Arab pada perangkat ini. Pasang Arabic voice atau tambahkan rekaman MP3 guru."
+        : "Sedang memeriksa dukungan suara Arab pada perangkat...";
+  const voiceOptions = arabicVoices.length
+    ? arabicVoices.map((voice) => `<option value="${escapeHTML(voice.voiceURI)}" ${selectedArabicVoiceURI === voice.voiceURI ? "selected" : ""}>${escapeHTML(voice.name)} · ${escapeHTML(voice.lang)}</option>`).join("")
+    : `<option value="">Suara Arab belum tersedia</option>`;
+  const transcript = showIstimaTranscript
+    ? `<div class="dialogue-list istima-transcript">${unit.dialogue.map((line, i) => `<article class="dialogue-line ${i % 2 === 0 ? "left" : "right"}"><div class="speaker-tag">${escapeHTML(line.speaker)}</div><p class="arabic" lang="ar" dir="rtl">${escapeHTML(line.arabic)}</p><p class="translation">${escapeHTML(line.meaning)}</p><button class="tiny-audio" data-action="speak" data-text="${escapeHTML(line.arabic)}" aria-label="Dengarkan kalimat">🔊</button></article>`).join("")}</div>`
+    : `<div class="listening-blind"><span>🙉</span><b>Mode menyimak tanpa teks</b><p>Dengarkan dialog terlebih dahulu tanpa melihat transkrip. Setelah itu, buka teks untuk memeriksa pemahamanmu.</p></div>`;
+  return `<div class="lesson-grid"><section class="panel lesson-main">
+    <div class="panel-heading"><div><span class="eyebrow">مَهَارَةُ الِاسْتِمَاعِ</span><h2>Istima' · Menyimak</h2><p>Dengarkan dialog Unit ${unit.number}: ${escapeHTML(unit.title)}, kemudian jawab pertanyaan berdasarkan informasi yang kamu dengar.</p></div><span class="large-lesson-icon">🎧</span></div>
+    <div class="istima-player">
+      <div class="istima-player-art">🔊</div>
+      <div class="istima-player-content"><b>${escapeHTML(unit.dialogueTitle)}</b><small>${unit.dialogue.length} potongan dialog · Bahasa Arab</small>
+        ${istimaAudioAvailable ? `<audio class="istima-audio-file" controls preload="metadata" src="/audio/${unit.id}-istima.mp3">Browser tidak mendukung pemutar audio.</audio>` : `<div class="istima-voice-controls"><label>Suara Arab<select data-voice-select ${arabicVoices.length ? "" : "disabled"}>${voiceOptions}</select></label><label>Kecepatan<select data-speech-rate><option value="0.72" ${selectedSpeechRate===0.72?"selected":""}>Lambat</option><option value="0.82" ${selectedSpeechRate===0.82?"selected":""}>Normal</option><option value="1" ${selectedSpeechRate===1?"selected":""}>Cepat</option></select></label></div>
+        <div class="istima-controls"><button class="btn btn-primary" data-action="istima-play-all" ${arabicVoices.length ? "" : "disabled"}>▶ Dengarkan dialog</button>${!arabicVoices.length && speechVoicesLoaded ? `<button class="btn btn-secondary" data-action="istima-force-default" data-text="${escapeHTML(unit.dialogue.map(line=>line.arabic).join(" "))}">Coba suara bawaan*</button>` : ""}<button class="btn btn-secondary" data-action="istima-pause">Ⅱ Jeda</button><button class="btn btn-secondary" data-action="istima-resume">▶ Lanjutkan</button><button class="btn btn-secondary" data-action="istima-stop">■ Berhenti</button></div>`}
+      </div>
+    </div>
+    <div class="voice-status ${istimaAudioAvailable || arabicVoices.length ? "voice-ready" : "voice-missing"}"><b>${istimaAudioAvailable || arabicVoices.length ? "Status audio" : "Audio belum tersedia"}</b><p>${voiceStatus}</p>${!istimaAudioAvailable && !arabicVoices.length && speechVoicesLoaded ? `<small>*Suara bawaan mungkin tidak melafalkan bahasa Arab dengan tepat. Untuk hasil yang lebih baik, di Mac buka System Preferences → Accessibility → Speech → System Voice → Customize, lalu unduh suara Arabic jika tersedia. Setelah itu muat ulang website. Guru juga dapat menambahkan rekaman MP3 pada folder <code>audio/</code>.</small>` : ""}</div>
+    <div class="istima-transcript-heading"><div><b>Transkrip dialog</b><small>Coba dengarkan sebelum membuka teks.</small></div><button class="btn btn-secondary" data-action="toggle-istima-transcript">${showIstimaTranscript ? "Sembunyikan teks" : "Tampilkan teks"}</button></div>
+    ${transcript}
+    <section class="istima-question-area"><div class="panel-heading"><div><span class="eyebrow">فَهْمُ الْمَسْمُوْعِ</span><h3>Uji pemahaman menyimak</h3><p>Jawab tiga pertanyaan berdasarkan dialog yang diputar.</p></div><span class="subtle-pill">${answered}/${questions.length} dijawab</span></div>
+      ${questions.map((q,i)=>`<fieldset class="question-card"><legend><span class="question-number">${i+1}</span>${escapeHTML(q.q)}</legend><div class="answer-options">${q.choices.map((choice,j)=>`<label class="answer-option ${istimaChecked&&j===q.a?"correct":istimaChecked&&Number(istimaSelections[i])===j&&j!==q.a?"incorrect":""}"><input type="radio" name="istima-${unit.id}-${i}" value="${j}" data-istima-option="${i}" ${Number(istimaSelections[i])===j?"checked":""} ${istimaChecked?"disabled":""}/><span>${escapeHTML(choice)}</span>${istimaChecked&&j===q.a?"<b>✓</b>":""}</label>`).join("")}</div>${istimaChecked?`<div class="answer-explanation"><b>${Number(istimaSelections[i])===q.a?"Tepat!":"Belum tepat."}</b> ${escapeHTML(q.why)}</div>`:""}</fieldset>`).join("")}
+      ${istimaChecked ? `<div class="quiz-result"><span>HASIL ISTIMA'</span><strong>${score}/${questions.length}</strong><p>${score===questions.length?"Mumtaz! Kamu menangkap semua informasi utama.":"Bagus! Dengarkan kembali dialog dan perhatikan bagian yang belum tepat."}</p><button class="btn btn-secondary" data-action="reset-istima">Ulangi latihan menyimak</button></div>` : `<div class="quiz-actions"><button class="btn btn-primary" data-action="check-istima" data-unit="${unit.id}" ${answered!==questions.length?"disabled":""}>Periksa jawaban</button><small>Jawab berdasarkan dialog yang kamu dengarkan.</small></div>`}
+    </section>
+    <button class="btn btn-primary" data-action="complete-section" data-unit="${unit.id}" data-section="istima">${sectionDone(unit.id,"istima")?"✓ Istima' sudah selesai":"Tandai Istima' selesai +10 XP"}</button>
+  </section><aside class="panel side-note"><span class="side-note-icon">👂</span><h3>Strategi menyimak</h3><ol><li>Dengarkan dialog satu kali tanpa membaca teks.</li><li>Tangkap kata kunci seperti nama, kegiatan, dan alasan.</li><li>Dengarkan kembali bagian yang belum jelas.</li><li>Jawab pertanyaan, lalu cocokkan dengan transkrip.</li></ol><hr/><b>Catatan audio</b><p>PDF buku menyediakan teks dialog, bukan file rekaman suara yang tertanam. Audio pada versi ini memakai suara Arab dari perangkat; MP3 rekaman guru dapat ditambahkan terpisah.</p></aside></div>`;
 }
 
 function renderMufradat(unit) {
@@ -263,6 +321,7 @@ function renderUnit() {
   const section = SECTION_LABELS.find(s=>s.id===activeSection) || SECTION_LABELS[0];
   let content = "";
   if (activeSection === "hiwar") content = renderHiwar(unit);
+  if (activeSection === "istima") content = renderIstima(unit);
   if (activeSection === "mufradat") content = renderMufradat(unit);
   if (activeSection === "tarkib") content = renderTarkib(unit);
   if (activeSection === "qiraah") content = renderQiraah(unit);
@@ -272,7 +331,7 @@ function renderUnit() {
   return `<main class="page unit-page">
     <button class="back-link" data-action="navigate" data-view="materi">← Kembali ke semua unit</button>
     <section class="unit-hero ${unit.color}"><div><span class="eyebrow">UNIT ${unit.number} · HALAMAN ${unit.pages}</span><h1>${escapeHTML(unit.title)} <span lang="ar" dir="rtl">${unit.arabic}</span></h1><p>${escapeHTML(unit.intro)}</p><div class="unit-value">✦ Nilai pembelajaran: ${escapeHTML(unit.value)}</div></div><div class="unit-hero-icon">${unit.icon}</div></section>
-    <div class="unit-progress-overview"><div><b>Progres Unit</b><small>${completedCount(unit.id)} dari 5 bagian inti selesai</small></div><strong>${pct}%</strong>${progressBar(pct)}</div>
+    <div class="unit-progress-overview"><div><b>Progres Unit</b><small>${completedCount(unit.id)} dari 6 bagian inti selesai</small></div><strong>${pct}%</strong>${progressBar(pct)}</div>
     <nav class="lesson-tabs" aria-label="Bagian pembelajaran">${SECTION_LABELS.map(s=>`<button class="lesson-tab ${activeSection===s.id?"active":""} ${sectionDone(unit.id,s.id)?"done":""}" data-action="change-section" data-section="${s.id}"><span>${s.icon}</span><b>${s.label}</b><small lang="ar" dir="rtl">${s.arabic}</small>${sectionDone(unit.id,s.id)?"<i>✓</i>":""}</button>`).join("")}</nav>
     <div class="active-section-title"><div><span>${section.icon}</span><div><h2>${section.label}</h2><small>${section.sub} · Unit ${unit.number}</small></div></div><span class="page-reference">Rujukan buku: hlm. ${unit.pages}</span></div>
     ${content}
@@ -295,18 +354,36 @@ function renderProgress() {
     {icon:"🏆",name:"Penjelajah Unit",desc:"Menyelesaikan satu unit",earned:UNITS.some(u=>unitPercent(u.id)===100)}
   ];
   return `<main class="page"><section class="page-title-row"><div><span class="eyebrow">LAPORAN BELAJAR</span><h1>Progres Belajarmu</h1><p>Setiap langkah kecil adalah bagian dari kemajuan.</p></div><div class="level-pill">⭐ LEVEL ${Math.floor(state.xp/100)+1}</div></section>
-    <section class="progress-summary"><div class="xp-orb">⭐<strong>${state.xp}</strong><small>XP</small></div><div class="summary-copy"><h2>Terus bertumbuh!</h2><p>Kamu telah menyelesaikan ${totalCompleted()} dari 20 bagian materi inti.</p>${progressBar(totalPercent())}<div class="summary-meta"><span>${totalPercent()}% progres keseluruhan</span><span>Streak: ${state.streakDays} hari</span></div></div></section>
-    <section class="section-block"><div class="section-heading"><div><span class="eyebrow">CAPAIAN UNIT</span><h2>Progres per Unit</h2></div></div><div class="progress-unit-grid">${UNITS.map(u=>`<div class="panel progress-unit-card"><div class="mini-unit-icon ${u.color}">${u.icon}</div><div><b>Unit ${u.number}: ${u.title}</b><small>${completedCount(u.id)} / 5 bagian inti</small>${progressBar(unitPercent(u.id))}</div><strong>${unitPercent(u.id)}%</strong></div>`).join("")}</div></section>
+    <section class="progress-summary"><div class="xp-orb">⭐<strong>${state.xp}</strong><small>XP</small></div><div class="summary-copy"><h2>Terus bertumbuh!</h2><p>Kamu telah menyelesaikan ${totalCompleted()} dari 24 bagian materi inti.</p>${progressBar(totalPercent())}<div class="summary-meta"><span>${totalPercent()}% progres keseluruhan</span><span>Streak: ${state.streakDays} hari</span></div></div></section>
+    <section class="section-block"><div class="section-heading"><div><span class="eyebrow">CAPAIAN UNIT</span><h2>Progres per Unit</h2></div></div><div class="progress-unit-grid">${UNITS.map(u=>`<div class="panel progress-unit-card"><div class="mini-unit-icon ${u.color}">${u.icon}</div><div><b>Unit ${u.number}: ${u.title}</b><small>${completedCount(u.id)} / 6 bagian inti</small>${progressBar(unitPercent(u.id))}</div><strong>${unitPercent(u.id)}%</strong></div>`).join("")}</div></section>
     <section class="dashboard-grid"><section class="panel"><div class="panel-heading"><div><h2>Badge Pembelajaran</h2><p>Penghargaan dari aktivitas belajarmu.</p></div></div><div class="badge-grid">${badges.map(b=>`<div class="badge-item ${b.earned?"earned":"locked"}"><span>${b.icon}</span><b>${b.name}</b><small>${b.desc}</small><em>${b.earned?"Diperoleh":"Belum diperoleh"}</em></div>`).join("")}</div></section>
       <section class="panel"><div class="panel-heading"><div><h2>Riwayat Kuis</h2><p>Nilai dari latihan yang telah dikerjakan.</p></div></div>${recent.length?`<div class="history-list">${recent.map(r=>`<div class="history-row"><span>📝</span><div><b>${escapeHTML(r.unitTitle)}</b><small>${formatDate(r.at)}</small></div><strong>${r.score}/${r.total}</strong></div>`).join("")}</div>`:`<div class="empty-state"><span>📘</span><b>Belum ada nilai kuis</b><p>Kerjakan latihan untuk melihat hasilnya di sini.</p></div>`}</section></section>
   </main>`;
 }
 
+function renderTeacherLogin() {
+  const cloudReady = cloudEnabled();
+  return `<main class="page auth-page"><section class="auth-card">
+    <div class="auth-mark">👩‍🏫</div><span class="eyebrow">AREA KHUSUS PENGAJAR</span><h1>Login Guru</h1><p>Masuk ke ruang guru yang terpisah dari dashboard siswa. Akun diverifikasi melalui Google Apps Script.</p>
+    ${!cloudReady ? `<div class="auth-alert"><b>Login belum diaktifkan</b><p>Aktifkan integrasi Google Apps Script dan konfigurasi akun guru terlebih dahulu. Petunjuk tersedia pada README project.</p></div>` : ""}
+    ${teacherLoginError ? `<div class="auth-error">${escapeHTML(teacherLoginError)}</div>` : ""}
+    <form data-form="teacher-login">
+      <label class="field-label" for="teacher-email">Email guru</label><input id="teacher-email" name="email" type="email" autocomplete="username" required placeholder="nama@madrasah.sch.id" ${!cloudReady?"disabled":""}/>
+      <label class="field-label" for="teacher-password">Kata sandi</label><input id="teacher-password" name="password" type="password" autocomplete="current-password" required placeholder="Masukkan kata sandi" ${!cloudReady?"disabled":""}/>
+      <button class="btn btn-primary full-width" type="submit" ${!cloudReady?"disabled":""}>Masuk ke Dashboard Guru ↗</button>
+    </form>
+    <div class="auth-footnote"><span>🔒</span><small>Akun guru diverifikasi di server. Kata sandi tidak disimpan di source code website.</small></div>
+    <button class="text-link auth-back" data-action="navigate" data-view="home">← Kembali ke beranda siswa</button>
+  </section></main>`;
+}
+
 function renderTeacher() {
-  return `<main class="page"><section class="page-title-row"><div><span class="eyebrow">RUANG PENDAMPING</span><h1>Area Informasi Guru</h1><p>Ruang untuk memanfaatkan media sebagai pendamping pembelajaran di kelas.</p></div><div class="teacher-icon">👩‍🏫</div></section>
-    <div class="teacher-grid"><section class="panel"><span class="side-note-icon">📚</span><h2>Alur pembelajaran</h2><ol class="teacher-steps"><li>Mulai dengan dialog (Hiwar) untuk mengenalkan konteks komunikasi.</li><li>Latih kosakata (Mufradat) melalui kartu dan pengucapan.</li><li>Jelaskan pola bahasa (Tarkib) dengan contoh dari buku.</li><li>Ajak siswa membaca teks (Qira'ah) dan menemukan informasi.</li><li>Gunakan latihan formatif dan refleksi untuk melihat pemahaman.</li></ol></section>
-    <section class="panel"><span class="side-note-icon">☁️</span><h2>Data dan penyimpanan</h2><p>Saat ini aplikasi dapat berjalan dengan penyimpanan lokal di browser. Integrasi Google Sheets dapat diaktifkan melalui Google Apps Script dan Vercel API.</p><div class="connection-state ${cloudEnabled()?"connected":"offline"}"><span></span>${cloudEnabled()?"Mode cloud diaktifkan":"Mode lokal aktif"}</div><a class="text-link inline-link" href="/README.md" target="_blank" rel="noreferrer">Buka panduan instalasi ↗</a><p class="small-muted">Catatan: versi awal ini belum menyediakan akun guru/siswa dan pengelolaan kelas dengan autentikasi. Gunakan sebagai prototipe pembelajaran, bukan sistem nilai resmi.</p></section></div>
-    <section class="panel teacher-note"><b>Catatan sumber materi</b><p>Konten disusun dengan mengacu pada Buku Siswa Bahasa Arab MTs Kelas VIII, Kementerian Agama RI (2025), khususnya Unit 1–4. Rangkuman di website tidak menggantikan penjelasan lengkap, tabel, gambar, dan asesmen di buku.</p></section>
+  return `<main class="page teacher-page"><section class="page-title-row"><div><span class="eyebrow">RUANG KHUSUS PENGAJAR</span><h1>Assalamu'alaikum, Guru 👋</h1><p>Selamat datang di dashboard pengajar Bahasa Arab MTs kelas VIII.</p></div><div class="teacher-icon">👩‍🏫</div></section>
+    <section class="teacher-welcome"><div><span>PORTAL GURU</span><h2>Kelola kegiatan pembelajaran dengan terarah.</h2><p>Pilih unit untuk meninjau Hiwar, Istima', Mufradat, Tarkib, Qira'ah, latihan, dan refleksi.</p></div><div class="teacher-welcome-icon">📚</div></section>
+    <div class="teacher-dashboard-grid">${UNITS.map(unit=>`<article class="panel teacher-unit-card"><div class="mini-unit-icon ${unit.color}">${unit.icon}</div><span class="eyebrow">UNIT ${unit.number} · HLM. ${unit.pages}</span><h2>${escapeHTML(unit.title)}</h2><p class="arabic" lang="ar" dir="rtl">${unit.arabic}</p><div class="teacher-unit-actions"><button class="btn btn-primary" data-action="open-unit" data-unit="${unit.id}" data-section="hiwar">Lihat materi</button><button class="btn btn-secondary" data-action="open-unit" data-unit="${unit.id}" data-section="istima">Buka Istima'</button></div></article>`).join("")}</div>
+    <div class="teacher-grid"><section class="panel"><span class="side-note-icon">🧭</span><h2>Alur pembelajaran</h2><ol class="teacher-steps"><li>Awali dengan Hiwar untuk mengenalkan konteks percakapan.</li><li>Gunakan Istima' untuk melatih keterampilan menyimak.</li><li>Latih Mufradat dan pengucapan kosakata.</li><li>Bahas Tarkib dengan contoh yang tersedia.</li><li>Ajak siswa membaca Qira'ah dan mengerjakan latihan formatif.</li><li>Tutup pembelajaran dengan refleksi dan Mutiara Hikmah.</li></ol></section>
+    <section class="panel"><span class="side-note-icon">☁️</span><h2>Status penyimpanan</h2><p>${cloudEnabled()?"Integrasi Google Apps Script aktif. Progres siswa dapat disinkronkan sesuai konfigurasi project.":"Project masih menggunakan penyimpanan lokal. Aktifkan Apps Script dan Vercel API untuk sinkronisasi cloud."}</p><div class="connection-state ${cloudEnabled()?"connected":"offline"}"><span></span>${cloudEnabled()?"Mode cloud diaktifkan":"Mode lokal aktif"}</div><a class="text-link inline-link" href="/README.md" target="_blank" rel="noreferrer">Buka panduan instalasi ↗</a><p class="small-muted">Rekap nilai lintas siswa dan pengelolaan akun siswa belum tersedia pada versi ini. Dashboard ini memisahkan akses guru dan menyediakan pintasan materi.</p></section></div>
+    <section class="panel teacher-note"><b>Catatan sumber materi</b><p>Materi mengacu pada Buku Siswa Bahasa Arab MTs Kelas VIII, Kementerian Agama RI (2025), Unit 1–4. Bagian Istima' menggunakan dialog tertulis pada buku sebagai bahan latihan menyimak; PDF yang diberikan tidak menyertakan rekaman audio.</p></section>
   </main>`;
 }
 
@@ -315,6 +392,8 @@ function renderProfileModal() {
 }
 
 function render() {
+  if (view === "guru" && !teacherSession?.token) view = "teacher-login";
+  if (view === "teacher-login" && teacherSession?.token) view = "guru";
   const pages = {
     home: renderHome,
     dashboard: renderDashboard,
@@ -322,6 +401,7 @@ function render() {
     unit: renderUnit,
     latihan: renderQuizzes,
     progress: renderProgress,
+    "teacher-login": renderTeacherLogin,
     guru: renderTeacher
   };
   const content = (pages[view] || renderHome)();
@@ -329,6 +409,8 @@ function render() {
 }
 
 function navigate(nextView) {
+  if (nextView === "guru" && !teacherSession?.token) nextView = "teacher-login";
+  if (nextView === "teacher-login" && teacherSession?.token) nextView = "guru";
   view = nextView;
   document.body.classList.remove("profile-open");
   render();
@@ -343,8 +425,13 @@ function openUnit(unitId, sectionId = "hiwar") {
   quizSelections = {};
   quizChecked = false;
   showReadingAnswer = false;
+  istimaSelections = {};
+  istimaChecked = false;
+  showIstimaTranscript = false;
+  istimaAudioAvailable = false;
   view = "unit";
   render();
+  if (activeSection === "istima") checkIstimaAudioAsset(activeUnitId);
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -352,7 +439,7 @@ function completeSection(unitId, sectionId) {
   const done = state.completedSections[unitId] || [];
   if (!done.includes(sectionId)) {
     state.completedSections[unitId] = [...done, sectionId];
-    if (["hiwar", "mufradat", "tarkib", "qiraah", "latihan"].includes(sectionId)) state.xp += 10;
+    if (CORE_SECTIONS.includes(sectionId)) state.xp += 10;
     markStudyActivity();
     persist();
     toast(sectionId === "refleksi" ? "Refleksi ditandai selesai." : "Bagian selesai! Kamu mendapat 10 XP.");
@@ -383,20 +470,147 @@ function checkQuiz(unitId) {
   render();
 }
 
-function speakArabic(text) {
-  if (!("speechSynthesis" in window)) {
-    toast("Fitur suara tidak didukung browser ini. Kamu tetap dapat membaca teks Arab.", "warning");
-    return;
+function refreshSpeechVoices() {
+  if (!("speechSynthesis" in window)) return;
+  speechVoices = window.speechSynthesis.getVoices() || [];
+  speechVoicesLoaded = true;
+  if (view === "unit" && activeSection === "istima") render();
+}
+
+function speechVoice() {
+  const voices = speechVoices.length ? speechVoices : (window.speechSynthesis?.getVoices?.() || []);
+  return voices.find((voice) => voice.voiceURI === selectedArabicVoiceURI) || voices.find((voice) => String(voice.lang || "").toLowerCase().startsWith("ar")) || null;
+}
+
+function speakArabic(text, { forceDefault = false } = {}) {
+  if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+    toast("Browser ini tidak mendukung pembacaan suara. Gunakan rekaman MP3 dari guru.", "warning");
+    return false;
+  }
+  const voice = speechVoice();
+  if (!voice && !forceDefault) {
+    toast("Suara Arab belum tersedia. Pasang Arabic voice pada pengaturan perangkat atau gunakan rekaman MP3.", "warning");
+    return false;
   }
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "ar-SA";
-  utterance.rate = 0.82;
-  const voices = window.speechSynthesis.getVoices();
-  const arabicVoice = voices.find(v => v.lang?.toLowerCase().startsWith("ar"));
-  if (arabicVoice) utterance.voice = arabicVoice;
-  utterance.onerror = () => toast("Suara Arab belum tersedia pada perangkat ini.", "warning");
+  utterance.lang = voice?.lang || "ar-SA";
+  utterance.rate = selectedSpeechRate;
+  if (voice) utterance.voice = voice;
+  utterance.onerror = () => toast("Browser gagal memutar suara. Periksa suara Arab pada perangkat.", "warning");
   window.speechSynthesis.speak(utterance);
+  return true;
+}
+
+function speakDialogue(unit) {
+  if (!("speechSynthesis" in window)) {
+    toast("Browser tidak mendukung pembacaan suara.", "warning");
+    return;
+  }
+  const voice = speechVoice();
+  if (!voice) {
+    toast("Suara Arab belum tersedia. Pasang Arabic voice atau tambahkan MP3 rekaman guru.", "warning");
+    return;
+  }
+  const synth = window.speechSynthesis;
+  synth.cancel();
+  unit.dialogue.forEach((line) => {
+    const utterance = new SpeechSynthesisUtterance(line.arabic);
+    utterance.lang = voice.lang || "ar-SA";
+    utterance.voice = voice;
+    utterance.rate = selectedSpeechRate;
+    synth.speak(utterance);
+  });
+}
+
+async function checkIstimaAudioAsset(unitId) {
+  try {
+    const response = await fetch(`/audio/${unitId}-istima.mp3`, { method: "HEAD", cache: "no-store" });
+    istimaAudioAvailable = response.ok;
+  } catch (error) {
+    istimaAudioAvailable = false;
+  }
+  if (view === "unit" && activeUnitId === unitId && activeSection === "istima") render();
+}
+
+function checkIstima(unitId) {
+  const questions = ISTIMA_QUESTIONS[unitId] || [];
+  if (Object.keys(istimaSelections).length !== questions.length) {
+    toast("Jawab semua pertanyaan sebelum memeriksa hasil.", "warning");
+    return;
+  }
+  const score = questions.reduce((sum, q, i) => sum + (Number(istimaSelections[i]) === q.a ? 1 : 0), 0);
+  const unit = unitById(unitId);
+  const result = { kind: "istima", unitId, unitTitle: `Istima' · Unit ${unit.number}: ${unit.title}`, score, total: questions.length, at: new Date().toISOString() };
+  state.quizResults.push(result);
+  state.xp += score * 5;
+  const done = state.completedSections[unitId] || [];
+  if (!done.includes("istima")) {
+    state.completedSections[unitId] = [...done, "istima"];
+    state.xp += 10;
+  }
+  markStudyActivity();
+  persist();
+  if (cloudEnabled()) saveCloudQuiz(state.profile.studentId, result).catch((error) => console.warn("Hasil Istima belum tersimpan ke cloud:", error));
+  istimaChecked = true;
+  toast(`Latihan Istima' selesai: ${score}/${questions.length}.`);
+  render();
+}
+
+async function handleTeacherLogin(form) {
+  if (!cloudEnabled()) {
+    teacherLoginError = "Aktifkan integrasi Google Apps Script terlebih dahulu. Lihat bagian autentikasi guru pada README.";
+    render();
+    return;
+  }
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit) { submit.disabled = true; submit.textContent = "Memeriksa akun..."; }
+  teacherLoginError = "";
+  try {
+    const result = await teacherLogin(form.elements.email.value.trim(), form.elements.password.value);
+    if (!result?.ok || !result.token) throw new Error(result?.message || "Login guru gagal.");
+    teacherSession = { token: result.token, email: result.email, expiresAt: result.expiresAt };
+    sessionStorage.setItem("arabicTeacherSession", JSON.stringify(teacherSession));
+    view = "guru";
+    teacherLoginError = "";
+    toast("Login guru berhasil.");
+    render();
+  } catch (error) {
+    teacherLoginError = error.message || "Tidak dapat memverifikasi akun guru.";
+    render();
+  }
+}
+
+async function restoreTeacherSession() {
+  if (!teacherSession?.token) return;
+  if (!cloudEnabled()) {
+    teacherSession = null;
+    sessionStorage.removeItem("arabicTeacherSession");
+    if (view === "guru") view = "teacher-login";
+    render();
+    return;
+  }
+  try {
+    const result = await verifyTeacherSession(teacherSession.token);
+    if (!result?.valid) throw new Error("Sesi guru tidak berlaku.");
+    teacherSession = { ...teacherSession, email: result.email, expiresAt: result.expiresAt };
+    sessionStorage.setItem("arabicTeacherSession", JSON.stringify(teacherSession));
+  } catch (error) {
+    teacherSession = null;
+    sessionStorage.removeItem("arabicTeacherSession");
+    if (view === "guru") view = "teacher-login";
+    render();
+    toast("Sesi guru berakhir. Silakan login kembali.", "warning");
+  }
+}
+
+function logoutTeacher() {
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  teacherSession = null;
+  sessionStorage.removeItem("arabicTeacherSession");
+  view = "home";
+  toast("Kamu sudah keluar dari portal guru.", "info");
+  render();
 }
 
 function showProfile() {
@@ -409,14 +623,27 @@ app.addEventListener("click", (event) => {
   if (!button) return;
   const action = button.dataset.action;
   if (action === "navigate") navigate(button.dataset.view);
+  if (action === "teacher-logout") logoutTeacher();
   if (action === "open-unit") openUnit(button.dataset.unit, button.dataset.section || "hiwar");
-  if (action === "change-section") { activeSection = button.dataset.section; flashRevealed = false; quizSelections = {}; quizChecked = false; showReadingAnswer = false; render(); }
+  if (action === "change-section") {
+    activeSection = button.dataset.section; flashRevealed = false; quizSelections = {}; quizChecked = false; showReadingAnswer = false;
+    istimaSelections = {}; istimaChecked = false; showIstimaTranscript = false; istimaAudioAvailable = false; render();
+    if (activeSection === "istima") checkIstimaAudioAsset(activeUnitId);
+  }
   if (action === "profile") showProfile();
   if (action === "close-profile") {
     if (event.target.classList.contains("modal-backdrop") || button.classList.contains("modal-close")) { document.body.classList.remove("profile-open"); render(); }
   }
   if (action === "toggle-mobile-nav") document.querySelector("#mobile-nav")?.classList.toggle("open");
   if (action === "speak") speakArabic(button.dataset.text || "");
+  if (action === "istima-play-all") speakDialogue(unitById(activeUnitId));
+  if (action === "istima-pause") { if (window.speechSynthesis?.speaking) window.speechSynthesis.pause(); }
+  if (action === "istima-resume") { if (window.speechSynthesis?.paused) window.speechSynthesis.resume(); }
+  if (action === "istima-stop") { window.speechSynthesis?.cancel(); }
+  if (action === "toggle-istima-transcript") { showIstimaTranscript = !showIstimaTranscript; render(); }
+  if (action === "check-istima") checkIstima(button.dataset.unit);
+  if (action === "reset-istima") { istimaSelections = {}; istimaChecked = false; render(); }
+  if (action === "istima-force-default") speakArabic(button.dataset.text || unitById(activeUnitId).dialogue.map(line=>line.arabic).join(" "), { forceDefault: true });
   if (action === "complete-section") completeSection(button.dataset.unit, button.dataset.section);
   if (action === "flash-reveal") { flashRevealed = !flashRevealed; render(); }
   if (action === "flash-next") { flashIndex = (flashIndex + 1) % unitById(activeUnitId).vocabulary.length; flashRevealed = false; render(); }
@@ -437,6 +664,16 @@ app.addEventListener("click", (event) => {
 });
 
 app.addEventListener("change", (event) => {
+  if (event.target.matches("[data-voice-select]")) selectedArabicVoiceURI = event.target.value;
+  if (event.target.matches("[data-speech-rate]")) selectedSpeechRate = Number(event.target.value) || 0.82;
+  if (event.target.matches("[data-istima-option]")) {
+    istimaSelections[event.target.dataset.istimaOption] = Number(event.target.value);
+    const count = Object.keys(istimaSelections).length;
+    const pill = document.querySelector(".istima-question-area .subtle-pill");
+    if (pill) pill.textContent = `${count}/${(ISTIMA_QUESTIONS[activeUnitId] || []).length} dijawab`;
+    const checkButton = document.querySelector('[data-action="check-istima"]');
+    if (checkButton) checkButton.disabled = count !== (ISTIMA_QUESTIONS[activeUnitId] || []).length;
+  }
   if (event.target.matches("[data-quiz-option]")) {
     quizSelections[event.target.dataset.quizOption] = Number(event.target.value);
     const count = Object.keys(quizSelections).length;
@@ -450,6 +687,11 @@ app.addEventListener("change", (event) => {
 });
 
 app.addEventListener("submit", (event) => {
+  if (event.target.matches('[data-form="teacher-login"]')) {
+    event.preventDefault();
+    handleTeacherLogin(event.target);
+    return;
+  }
   if (event.target.matches('[data-form="profile"]')) {
     event.preventDefault();
     const form = event.target;
@@ -467,6 +709,13 @@ app.addEventListener("submit", (event) => {
 
 render();
 hydrateCloud();
+if ("speechSynthesis" in window) {
+  speechVoices = window.speechSynthesis.getVoices() || [];
+  speechVoicesLoaded = speechVoices.length > 0;
+  window.speechSynthesis.addEventListener?.("voiceschanged", refreshSpeechVoices);
+  setTimeout(refreshSpeechVoices, 1200);
+}
+restoreTeacherSession();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch((error) => console.warn("Service worker belum aktif:", error)));
 }

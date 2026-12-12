@@ -9,14 +9,15 @@ Konten inti merujuk pada **Buku Siswa Bahasa Arab MTs Kelas VIII**, Kementerian 
 3. **المهنة — Profesi** (halaman tercetak 59–88)
 4. **الصحة — Kesehatan** (halaman tercetak 89–114)
 
-Dalam setiap unit tersedia Hiwar, Mufradat, Tarkib, Qira'ah, Latihan Formatif, dan Refleksi. Materi pada website merupakan ringkasan/contoh pembelajaran, bukan salinan lengkap seluruh buku.
+Dalam setiap unit tersedia Hiwar, Istima', Mufradat, Tarkib, Qira'ah, Latihan Formatif, dan Refleksi. Materi pada website merupakan ringkasan/contoh pembelajaran, bukan salinan lengkap seluruh buku.
 
 ## Fitur yang sudah berfungsi
 
 - Beranda dan dashboard siswa yang responsif.
 - Empat unit pembelajaran mengikuti urutan buku.
 - Dialog Arab dan arti bahasa Indonesia.
-- Tombol dengarkan menggunakan fitur Text-to-Speech browser (jika suara Arab tersedia di perangkat).
+- Bagian Istima' per unit: pemutar dialog, kontrol jeda/lanjut/berhenti, transkrip opsional, dan soal pemahaman menyimak.
+- Audio menggunakan suara Arab perangkat (Web Speech API) jika tersedia; project juga mendukung rekaman MP3 guru di `audio/`.
 - Flashcard kosakata dan tabel mufradat.
 - Ringkasan kaidah tata bahasa dan contoh.
 - Bacaan Arab, ringkasan, serta pertanyaan pemahaman.
@@ -25,6 +26,7 @@ Dalam setiap unit tersedia Hiwar, Mufradat, Tarkib, Qira'ah, Latihan Formatif, d
 - XP, streak, progres unit, riwayat kuis, dan badge sederhana.
 - Penyimpanan progres lokal menggunakan `localStorage`.
 - Cache aset inti untuk membantu membuka materi saat koneksi terputus setelah kunjungan pertama (Progress tetap tersimpan lokal).
+- Portal guru dengan halaman login terpisah dan sesi 8 jam (autentikasi server melalui Apps Script).
 - Opsi sinkronisasi progres ke Google Sheets melalui Google Apps Script dan Vercel API proxy.
 
 ## Teknologi
@@ -119,15 +121,47 @@ Commit dan push perubahan. Setelah deployment Vercel selesai, aplikasi akan meng
 
 Apps Script akan membuat sheet `Students` dan `QuizResults` secara otomatis ketika pertama kali dipanggil.
 
-## 5. Catatan penting tentang akun dan keamanan
+## 5. Login guru dan keamanan
 
-- Versi ini **belum memiliki autentikasi/login terverifikasi**. Form profil hanya menyimpan nama, kelas, dan kode siswa.
+Portal guru memiliki halaman login dan dashboard yang terpisah dari dashboard siswa. Autentikasi guru memerlukan integrasi Apps Script + Vercel API aktif.
+
+### Menyiapkan akun guru
+
+1. Di Apps Script, buka **Project Settings → Script Properties**.
+2. Tambahkan `TEACHER_EMAIL` dengan email guru.
+3. Tambahkan `TEACHER_PASSWORD_SETUP` dengan kata sandi kuat minimal 12 karakter.
+4. Pastikan `APP_SECRET` juga sudah diisi.
+5. Dari editor Apps Script, pilih fungsi `configureTeacherAccount` lalu klik **Run** satu kali dan berikan izin yang diminta. Fungsi ini membuat salt + hash kata sandi, lalu menghapus property kata sandi sementara.
+6. Jangan masukkan kata sandi atau `APP_SECRET` ke GitHub maupun file frontend.
+7. Deploy ulang Apps Script sebagai Web App jika project sudah pernah di-deploy, lalu pastikan `APPS_SCRIPT_URL` dan `APPS_SCRIPT_SECRET` pada Vercel sudah benar.
+8. Pastikan `useCloudApi: true` pada `assets/js/config.js`, commit, push, dan deploy ulang Vercel.
+9. Buka menu **Portal Guru** di website dan login dengan email serta kata sandi yang sudah dikonfigurasi.
+
+Sesi guru berlaku maksimal 8 jam dan disimpan di `sessionStorage` browser. Server Apps Script memverifikasi tanda tangan sesi saat halaman dimuat ulang. Endpoint login membatasi percobaan gagal sementara. Untuk beberapa guru, autentikasi multi-akun dan manajemen pengguna perlu dikembangkan lebih lanjut.
+
+**Penting:** form profil siswa pada versi ini masih berupa identitas lokal/kode penyimpanan, bukan login siswa terverifikasi. Jangan gunakan kode tersebut sebagai pengamanan data nilai resmi. Data siswa belum memiliki pembatasan akses per akun.
+
+## 6. Suara pada bagian Istima'
+
+PDF yang diberikan memuat teks dialog, tetapi tidak menyertakan file rekaman audio tertanam. Karena itu, Istima' pada website menggunakan suara Arab bawaan perangkat melalui Web Speech API. Ketersediaan suara bergantung pada browser dan sistem operasi. Jika website tidak menemukan suara Arab, pasang/download Arabic voice pada pengaturan suara perangkat, lalu muat ulang website.
+
+Untuk suara yang konsisten pada semua perangkat, guru dapat menambahkan rekaman MP3 ke folder `audio/` dengan nama berikut:
+
+- `hobi-istima.mp3`
+- `olahraga-istima.mp3`
+- `profesi-istima.mp3`
+- `kesehatan-istima.mp3`
+
+Jika file MP3 ditemukan, pemutar audio akan menampilkan rekaman tersebut. Jika tidak, website mencoba memakai suara Arab dari perangkat.
+
+## 7. Catatan penyimpanan siswa
+
 - Kode siswa bukan bukti identitas; siswa dapat mengetik kode orang lain. Jangan gunakan versi ini sebagai sistem nilai resmi atau untuk menyimpan data sensitif.
-- Secret Apps Script tidak dikirim dari browser; Vercel API menjadi proxy server-side. Tetap batasi akses deployment sesuai kebijakan madrasah dan evaluasi kebutuhan autentikasi sebelum digunakan secara luas.
-- Untuk penggunaan sekolah yang lebih serius, tambahkan autentikasi (misalnya Firebase Authentication atau Supabase Auth), peran guru/siswa, validasi kepemilikan data, dan aturan akses yang lebih ketat.
+- Secret Apps Script tidak dikirim dari browser; Vercel API menjadi proxy server-side.
 - Mode lokal menyimpan data di browser/perangkat yang sama. Jika cache/site data dihapus atau siswa pindah perangkat, progres lokal tidak otomatis ikut pindah.
+- Untuk penggunaan sekolah lebih luas, tambahkan autentikasi siswa (misalnya Supabase Auth), peran guru/siswa, validasi kepemilikan data, dan aturan akses yang lebih ketat.
 
-## 6. Tentang file PDF buku
+## 8. Tentang file PDF buku
 
 PDF asli tidak disertakan ke dalam ZIP ini. Materi website mengambil contoh dan ringkasan dari buku yang kamu unggah, dengan rujukan halaman tercetak pada tiap unit. Jika ingin menampilkan tombol baca buku PDF di website, tambahkan file yang memang boleh kamu distribusikan ke folder `public/` dan buat tautan khusus ke file tersebut.
 
@@ -149,6 +183,7 @@ bahasa-arab-interaktif/
 │   └── logo.svg
 ├── api/progress.js
 ├── apps-script/Code.gs
+├── audio/ (opsional: rekaman MP3 Istima')
 ├── docs/
 │   ├── referensi-beranda.png
 │   └── referensi-dashboard.png

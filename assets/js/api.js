@@ -39,3 +39,14 @@ export async function saveCloudQuiz(studentId, result) {
   if (!cloudEnabled()) return null;
   return apiRequest({ action: "saveQuiz", studentId, result });
 }
+
+
+export async function teacherLogin(email, password) {
+  if (!cloudEnabled()) throw new Error("Login guru memerlukan integrasi Google Apps Script yang sudah diaktifkan.");
+  return apiRequest({ action: "teacherLogin", email, password });
+}
+
+export async function verifyTeacherSession(token) {
+  if (!cloudEnabled()) throw new Error("Integrasi cloud belum aktif.");
+  return apiRequest({ action: "teacherVerify", token });
+}

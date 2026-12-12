@@ -19,16 +19,30 @@ export default async function handler(req, res) {
   let body;
   try { body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {}); }
   catch { return res.status(400).json({ ok: false, message: "Format permintaan tidak valid." }); }
-  const allowedActions = new Set(["getProgress", "saveProgress", "saveQuiz"]);
+  const allowedActions = new Set(["getProgress", "saveProgress", "saveQuiz", "teacherLogin", "teacherVerify"]);
   if (!allowedActions.has(body.action)) {
     return res.status(400).json({ ok: false, message: "Aksi tidak dikenal." });
   }
-  if (typeof body.studentId !== "string" || body.studentId.trim().length < 3 || body.studentId.length > 80) {
+
+  if (body.action === "teacherLogin") {
+    if (typeof body.email !== "string" || body.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email) ||
+        typeof body.password !== "string" || body.password.length < 1 || body.password.length > 200) {
+      return res.status(400).json({ ok: false, message: "Email atau kata sandi tidak valid." });
+    }
+  } else if (body.action === "teacherVerify") {
+    if (typeof body.token !== "string" || body.token.length < 20 || body.token.length > 2000) {
+      return res.status(400).json({ ok: false, message: "Sesi guru tidak valid." });
+    }
+  } else if (typeof body.studentId !== "string" || body.studentId.trim().length < 3 || body.studentId.length > 80) {
     return res.status(400).json({ ok: false, message: "Kode siswa tidak valid." });
   }
 
   try {
-    const payload = { ...body, studentId: body.studentId.trim(), secret: appsScriptSecret };
+    const payload = {
+      ...body,
+      ...(typeof body.studentId === "string" ? { studentId: body.studentId.trim() } : {}),
+      secret: appsScriptSecret
+    };
     const firstResponse = await fetch(appsScriptUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
