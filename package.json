@@ -1,0 +1,11 @@
+{
+  "name": "bahasa-arab-mts-kelas-viii-interaktif",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Media pembelajaran interaktif Bahasa Arab MTs Kelas VIII",
+  "scripts": {
+    "dev": "node tools/dev-server.mjs",
+    "start": "node tools/dev-server.mjs"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "Bahasa Arab MTs Kelas VIII",
+  "short_name": "Arab Kelas VIII",
+  "description": "Media pembelajaran interaktif Bahasa Arab MTs Kelas VIII",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f9f7",
+  "theme_color": "#087b61",
+  "icons": [
+    { "src": "/assets/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
