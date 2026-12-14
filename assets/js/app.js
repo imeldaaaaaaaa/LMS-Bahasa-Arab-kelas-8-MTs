@@ -236,13 +236,16 @@ function renderIstima(unit) {
   const answered = Object.keys(istimaSelections).length;
   const score = questions.reduce((sum, q, i) => sum + (Number(istimaSelections[i]) === q.a ? 1 : 0), 0);
   const arabicVoices = getArabicVoices();
+  const speechSupported = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
   const voiceStatus = istimaAudioAvailable
     ? "Rekaman MP3 unit ini tersedia dan siap diputar."
     : arabicVoices.length
       ? `Suara Arab terdeteksi: ${arabicVoices.length} pilihan tersedia di perangkat.`
-      : speechVoicesLoaded
-        ? "Belum ditemukan suara Arab pada perangkat ini. Pasang Arabic voice atau tambahkan rekaman MP3 guru."
-        : "Sedang memeriksa dukungan suara Arab pada perangkat...";
+      : !speechSupported
+        ? "Browser ini tidak mendukung pembacaan teks menjadi suara. Gunakan rekaman MP3."
+        : speechVoicesLoaded
+          ? "Suara Arab khusus tidak ditemukan. Website akan mencoba suara bawaan perangkat; pelafalan mungkin kurang tepat."
+          : "Sedang memeriksa dukungan suara pada perangkat...";
   const voiceOptions = arabicVoices.length
     ? arabicVoices.map((voice) => `<option value="${escapeHTML(voice.voiceURI)}" ${selectedArabicVoiceURI === voice.voiceURI ? "selected" : ""}>${escapeHTML(voice.name)} · ${escapeHTML(voice.lang)}</option>`).join("")
     : `<option value="">Suara Arab belum tersedia</option>`;
@@ -255,10 +258,10 @@ function renderIstima(unit) {
       <div class="istima-player-art">🔊</div>
       <div class="istima-player-content"><b>${escapeHTML(unit.dialogueTitle)}</b><small>${unit.dialogue.length} potongan dialog · Bahasa Arab</small>
         ${istimaAudioAvailable ? `<audio class="istima-audio-file" controls preload="metadata" src="/audio/${unit.id}-istima.mp3">Browser tidak mendukung pemutar audio.</audio>` : `<div class="istima-voice-controls"><label>Suara Arab<select data-voice-select ${arabicVoices.length ? "" : "disabled"}>${voiceOptions}</select></label><label>Kecepatan<select data-speech-rate><option value="0.72" ${selectedSpeechRate===0.72?"selected":""}>Lambat</option><option value="0.82" ${selectedSpeechRate===0.82?"selected":""}>Normal</option><option value="1" ${selectedSpeechRate===1?"selected":""}>Cepat</option></select></label></div>
-        <div class="istima-controls"><button class="btn btn-primary" data-action="istima-play-all" ${arabicVoices.length ? "" : "disabled"}>▶ Dengarkan dialog</button>${!arabicVoices.length && speechVoicesLoaded ? `<button class="btn btn-secondary" data-action="istima-force-default" data-text="${escapeHTML(unit.dialogue.map(line=>line.arabic).join(" "))}">Coba suara bawaan*</button>` : ""}<button class="btn btn-secondary" data-action="istima-pause">Ⅱ Jeda</button><button class="btn btn-secondary" data-action="istima-resume">▶ Lanjutkan</button><button class="btn btn-secondary" data-action="istima-stop">■ Berhenti</button></div>`}
+        <div class="istima-controls"><button class="btn btn-primary" data-action="istima-play-all" ${speechSupported ? "" : "disabled"}>▶ Dengarkan dialog</button><button class="btn btn-secondary" data-action="istima-pause">Ⅱ Jeda</button><button class="btn btn-secondary" data-action="istima-resume">▶ Lanjutkan</button><button class="btn btn-secondary" data-action="istima-stop">■ Berhenti</button></div>`}
       </div>
     </div>
-    <div class="voice-status ${istimaAudioAvailable || arabicVoices.length ? "voice-ready" : "voice-missing"}"><b>${istimaAudioAvailable || arabicVoices.length ? "Status audio" : "Audio belum tersedia"}</b><p>${voiceStatus}</p>${!istimaAudioAvailable && !arabicVoices.length && speechVoicesLoaded ? `<small>*Suara bawaan mungkin tidak melafalkan bahasa Arab dengan tepat. Untuk hasil yang lebih baik, di Mac buka System Preferences → Accessibility → Speech → System Voice → Customize, lalu unduh suara Arabic jika tersedia. Setelah itu muat ulang website. Guru juga dapat menambahkan rekaman MP3 pada folder <code>audio/</code>.</small>` : ""}</div>
+    <div class="voice-status ${istimaAudioAvailable || arabicVoices.length || speechSupported ? "voice-ready" : "voice-missing"}"><b>Status audio</b><p>${voiceStatus}</p>${!istimaAudioAvailable && !arabicVoices.length && speechSupported ? `<small>Jika suara belum terdengar, periksa volume perangkat dan izin audio browser. Untuk pelafalan Arab yang lebih akurat, gunakan perangkat yang memiliki Arabic voice atau tambahkan rekaman MP3 guru ke folder <code>audio/</code>.</small>` : ""}</div>
     <div class="istima-transcript-heading"><div><b>Transkrip dialog</b><small>Coba dengarkan sebelum membuka teks.</small></div><button class="btn btn-secondary" data-action="toggle-istima-transcript">${showIstimaTranscript ? "Sembunyikan teks" : "Tampilkan teks"}</button></div>
     ${transcript}
     <section class="istima-question-area"><div class="panel-heading"><div><span class="eyebrow">فَهْمُ الْمَسْمُوْعِ</span><h3>Uji pemahaman menyimak</h3><p>Jawab tiga pertanyaan berdasarkan dialog yang diputar.</p></div><span class="subtle-pill">${answered}/${questions.length} dijawab</span></div>
@@ -487,40 +490,33 @@ function speakArabic(text, { forceDefault = false } = {}) {
     toast("Browser ini tidak mendukung pembacaan suara. Gunakan rekaman MP3 dari guru.", "warning");
     return false;
   }
-  const voice = speechVoice();
-  if (!voice && !forceDefault) {
-    toast("Suara Arab belum tersedia. Pasang Arabic voice pada pengaturan perangkat atau gunakan rekaman MP3.", "warning");
-    return false;
-  }
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = voice?.lang || "ar-SA";
+  const synth = window.speechSynthesis;
+  const arabicVoice = forceDefault ? null : speechVoice();
+  const utterance = new SpeechSynthesisUtterance(String(text || "").trim());
+  utterance.lang = "ar-SA";
   utterance.rate = selectedSpeechRate;
-  if (voice) utterance.voice = voice;
-  utterance.onerror = () => toast("Browser gagal memutar suara. Periksa suara Arab pada perangkat.", "warning");
-  window.speechSynthesis.speak(utterance);
+  if (arabicVoice) {
+    utterance.voice = arabicVoice;
+    utterance.lang = arabicVoice.lang || "ar-SA";
+  }
+  utterance.onerror = (event) => {
+    console.warn("Speech synthesis gagal:", event.error || event);
+    toast("Browser gagal memutar suara. Periksa volume, keluaran audio, dan dukungan suara perangkat.", "warning");
+  };
+  utterance.onstart = () => {
+    if (!arabicVoice) toast("Memakai suara bawaan perangkat. Pelafalan Arab dapat berbeda.", "info");
+  };
+  // Reset antrean dan status jeda agar pemutaran baru tidak tertahan oleh sesi sebelumnya.
+  synth.cancel();
+  synth.resume?.();
+  synth.speak(utterance);
   return true;
 }
 
 function speakDialogue(unit) {
-  if (!("speechSynthesis" in window)) {
-    toast("Browser tidak mendukung pembacaan suara.", "warning");
-    return;
-  }
-  const voice = speechVoice();
-  if (!voice) {
-    toast("Suara Arab belum tersedia. Pasang Arabic voice atau tambahkan MP3 rekaman guru.", "warning");
-    return;
-  }
-  const synth = window.speechSynthesis;
-  synth.cancel();
-  unit.dialogue.forEach((line) => {
-    const utterance = new SpeechSynthesisUtterance(line.arabic);
-    utterance.lang = voice.lang || "ar-SA";
-    utterance.voice = voice;
-    utterance.rate = selectedSpeechRate;
-    synth.speak(utterance);
-  });
+  if (!unit?.dialogue?.length) return;
+  // Satu utterance lebih stabil daripada memasukkan banyak utterance sekaligus ke antrean browser.
+  speakArabic(unit.dialogue.map((line) => line.arabic).join(" … "));
 }
 
 async function checkIstimaAudioAsset(unitId) {

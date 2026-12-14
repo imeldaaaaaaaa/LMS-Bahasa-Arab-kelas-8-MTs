@@ -143,7 +143,7 @@ Sesi guru berlaku maksimal 8 jam dan disimpan di `sessionStorage` browser. Serve
 
 ## 6. Suara pada bagian Istima'
 
-PDF yang diberikan memuat teks dialog, tetapi tidak menyertakan file rekaman audio tertanam. Karena itu, Istima' pada website menggunakan suara Arab bawaan perangkat melalui Web Speech API. Ketersediaan suara bergantung pada browser dan sistem operasi. Jika website tidak menemukan suara Arab, pasang/download Arabic voice pada pengaturan suara perangkat, lalu muat ulang website.
+PDF yang diberikan memuat teks dialog, tetapi tidak menyertakan file rekaman audio tertanam. Karena itu, website menggunakan Web Speech API untuk membacakan teks Arab. Sistem akan memilih Arabic voice jika tersedia; jika tidak, sistem mencoba suara bawaan browser dengan pemberitahuan bahwa pelafalannya mungkin kurang tepat. Hasil suara tetap bergantung pada dukungan browser dan suara yang terpasang di perangkat.
 
 Untuk suara yang konsisten pada semua perangkat, guru dapat menambahkan rekaman MP3 ke folder `audio/` dengan nama berikut:
 
@@ -152,7 +152,7 @@ Untuk suara yang konsisten pada semua perangkat, guru dapat menambahkan rekaman 
 - `profesi-istima.mp3`
 - `kesehatan-istima.mp3`
 
-Jika file MP3 ditemukan, pemutar audio akan menampilkan rekaman tersebut. Jika tidak, website mencoba memakai suara Arab dari perangkat.
+Jika file MP3 ditemukan, pemutar audio akan menampilkan rekaman tersebut. Jika tidak, website mencoba memakai Web Speech API. Jika suara tetap tidak terdengar, periksa volume/output audio browser atau gunakan MP3 rekaman guru. Perubahan versi service worker juga membantu browser mengambil file aplikasi terbaru setelah deploy.
 
 ## 7. Catatan penyimpanan siswa
 
