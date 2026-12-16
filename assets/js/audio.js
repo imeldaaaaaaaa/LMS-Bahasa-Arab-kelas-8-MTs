@@ -21,6 +21,8 @@ export function loadManifest() {
 }
 export const clipCount = () => Object.keys(manifest).length;
 export const hasClip = (text) => Boolean(manifest[norm(text)]);
+const itemOf = (x) => (typeof x === "string" ? { text: x, voice: "m" } : { text: x.text ?? x.arabic ?? x.ar, voice: x.voice || "m" });
+const clipKey = ({ text, voice }) => (voice === "f" && manifest["f|" + norm(text)] ? "f|" + norm(text) : norm(text));
 export const getMode = () => mode;
 export const setRate = (value) => { rate = Number(value) || 1; if (el) el.playbackRate = rate; };
 export const speechSupported = () => typeof window !== "undefined" && "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
@@ -31,30 +33,31 @@ function arabicVoice() {
 }
 
 // Memutar satu teks. Mengembalikan Promise<boolean> yang selesai saat audio berakhir (true) atau gagal/dibatalkan (false).
-export function play(text) {
+export function play(text, voice = "m") {
   stop();
   const my = ++token;
-  return playOne(text, my);
+  return playOne({ text, voice }, my);
 }
 
-function playOne(text, my) {
-  const key = norm(text);
-  const file = manifest[key];
+function playOne(item, my) {
+  item = itemOf(item);
+  const key = norm(item.text);
+  const file = manifest[clipKey(item)];
   mode = "playing";
   if (file && el) {
     return new Promise((resolve) => {
       const done = (ok) => { el.onended = el.onerror = null; if (my === token && mode !== "paused") mode = "idle"; resolve(ok && my === token); };
       el.onended = () => done(true);
-      el.onerror = () => { speak(key, my).then(resolve); };
+      el.onerror = () => { speak(key, my, item.voice).then(resolve); };
       el.src = `/audio/clips/${file}`;
       el.playbackRate = rate;
-      el.play().catch(() => speak(key, my).then(resolve));
+      el.play().catch(() => speak(key, my, item.voice).then(resolve));
     });
   }
-  return speak(key, my);
+  return speak(key, my, item.voice);
 }
 
-function speak(text, my) {
+function speak(text, my, voiceKind = "m") {
   return new Promise((resolve) => {
     if (!speechSupported()) { mode = "idle"; resolve(false); return; }
     const synth = window.speechSynthesis;
@@ -63,6 +66,7 @@ function speak(text, my) {
     u.lang = voice?.lang || "ar-SA";
     if (voice) u.voice = voice;
     u.rate = Math.min(1.2, 0.8 * rate);
+    if (voiceKind === "f") u.pitch = 1.4;
     u.onend = () => { if (my === token && mode !== "paused") mode = "idle"; resolve(my === token); };
     u.onerror = () => { if (my === token) mode = "idle"; resolve(false); };
     speechUtterance = u;

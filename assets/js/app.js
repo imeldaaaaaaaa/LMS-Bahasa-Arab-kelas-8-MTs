@@ -224,7 +224,7 @@ function renderMaterials() {
 
 const hasArabic = (text) => /[؀-ۿ]/.test(text);
 const isPureArabic = (text) => hasArabic(text) && !/[A-Za-z0-9]/.test(text);
-const audioBtn = (text, extra = "") => `<button class="tiny-audio" data-action="speak" data-text="${escapeHTML(text)}" aria-label="Dengarkan" ${extra}>🔊</button>`;
+const audioBtn = (text, extra = "", voice = "m") => `<button class="tiny-audio" data-action="speak" data-text="${escapeHTML(text)}" data-voice="${voice}" aria-label="Dengarkan" ${extra}>🔊</button>`;
 const extraBadge = (flag) => flag ? `<em class="extra-badge">Pengayaan</em>` : "";
 const sourceBadge = (source) => source === "buku" ? `<em class="extra-badge book">Dari buku</em>` : `<em class="extra-badge">Pengayaan</em>`;
 const audioStatusLine = () => sound.clipCount()
@@ -250,7 +250,7 @@ function renderHiwar(unit) {
   const dialogs = unit.d.hiwar;
   return `<div class="lesson-grid"><section class="panel lesson-main"><div class="panel-heading"><div><span class="eyebrow">النشاط الأول</span><h2>${escapeHTML(unit.dialogueTitle)}</h2><p>${dialogs.length} dialog. Baca, pahami maknanya, lalu dengarkan pengucapannya.</p></div><div class="heading-actions"><button class="btn btn-secondary" data-action="toggle-meaning">${showMeaning ? "Sembunyikan arti" : "Tampilkan arti"}</button>${speedControl()}</div></div>
     ${dialogs.map((dlg, di) => `<div class="dialog-block" data-seq="${di}"><div class="dialog-head"><div><h3 class="arabic" lang="ar" dir="rtl">${escapeHTML(dlg.title)}</h3>${dlg.subtitle ? `<small>${escapeHTML(dlg.subtitle)}</small>` : ""}</div><div class="dialog-actions"><button class="btn btn-primary" data-action="play-dialog" data-dlg="${di}">▶ Putar dialog</button><button class="btn btn-secondary" data-action="audio-stop">■</button></div></div>
-      <div class="dialogue-list">${dlg.lines.map((line, i) => `<article class="dialogue-line ${i % 2 === 0 ? "left" : "right"}"><div class="speaker-tag arabic" lang="ar" dir="rtl">${escapeHTML(line.speaker)}</div><p class="arabic" lang="ar" dir="rtl">${escapeHTML(line.arabic)}</p><p class="translation ${showMeaning ? "" : "hidden-meaning"}">${escapeHTML(line.meaning)}</p>${audioBtn(line.arabic)}</article>`).join("")}</div>
+      <div class="dialogue-list">${dlg.lines.map((line, i) => `<article class="dialogue-line ${i % 2 === 0 ? "left" : "right"}"><div class="speaker-tag arabic" lang="ar" dir="rtl">${escapeHTML(line.speaker)}</div><p class="arabic" lang="ar" dir="rtl">${escapeHTML(line.arabic)}</p><p class="translation ${showMeaning ? "" : "hidden-meaning"}">${escapeHTML(line.meaning)}</p>${audioBtn(line.arabic, "", line.voice)}</article>`).join("")}</div>
       ${dlg.notes?.length ? `<div class="tip-box"><b>Catatan</b>${dlg.notes.map((n) => `<p>${escapeHTML(n)}</p>`).join("")}</div>` : ""}</div>`).join("")}
     <div class="tip-box"><b>Petunjuk belajar</b><p>Ikuti dialog dari awal sampai akhir. Ulangi setiap kalimat dengan suara lantang, lalu peragakan bersama temanmu.</p></div>
     <button class="btn btn-primary" data-action="complete-section" data-unit="${unit.id}" data-section="hiwar">${sectionDone(unit.id, "hiwar") ? "✓ Bagian sudah selesai" : "Tandai Hiwar selesai +10 XP"}</button>
@@ -263,7 +263,7 @@ function renderIstima(unit) {
   const score = questions.reduce((sum, q, i) => sum + (Number(istimaSelections[i]) === q.a ? 1 : 0), 0);
   const dlg = unit.d.hiwar[activeDialogue] || unit.d.hiwar[0];
   const transcript = showIstimaTranscript
-    ? `<div class="dialogue-list istima-transcript" data-seq="istima">${dlg.lines.map((line, i) => `<article class="dialogue-line ${i % 2 === 0 ? "left" : "right"}"><div class="speaker-tag arabic" lang="ar" dir="rtl">${escapeHTML(line.speaker)}</div><p class="arabic" lang="ar" dir="rtl">${escapeHTML(line.arabic)}</p><p class="translation">${escapeHTML(line.meaning)}</p>${audioBtn(line.arabic)}</article>`).join("")}</div>`
+    ? `<div class="dialogue-list istima-transcript" data-seq="istima">${dlg.lines.map((line, i) => `<article class="dialogue-line ${i % 2 === 0 ? "left" : "right"}"><div class="speaker-tag arabic" lang="ar" dir="rtl">${escapeHTML(line.speaker)}</div><p class="arabic" lang="ar" dir="rtl">${escapeHTML(line.arabic)}</p><p class="translation">${escapeHTML(line.meaning)}</p>${audioBtn(line.arabic, "", line.voice)}</article>`).join("")}</div>`
     : `<div class="listening-blind"><span>🙉</span><b>Mode menyimak tanpa teks</b><p>Dengarkan dialog terlebih dahulu tanpa melihat transkrip. Setelah itu, buka teks untuk memeriksa pemahamanmu.</p></div>`;
   return `<div class="lesson-grid"><section class="panel lesson-main">
     <div class="panel-heading"><div><span class="eyebrow">مَهَارَةُ الِاسْتِمَاعِ</span><h2>Istima' · Menyimak</h2><p>Pilih dialog, dengarkan, lalu jawab pertanyaan berdasarkan informasi yang kamu dengar.</p></div><span class="large-lesson-icon">🎧</span></div>
@@ -616,10 +616,10 @@ app.addEventListener("click", (event) => {
     if (event.target.classList.contains("modal-backdrop") || button.classList.contains("modal-close")) { document.body.classList.remove("profile-open"); render(); }
   }
   if (action === "toggle-mobile-nav") document.querySelector("#mobile-nav")?.classList.toggle("open");
-  if (action === "speak") sound.play(button.dataset.text || "");
-  if (action === "play-dialog") { const unit = unitById(activeUnitId); playLines(button.closest("[data-seq]"), unit.d.hiwar[Number(button.dataset.dlg)].lines.map((l) => l.arabic)); }
+  if (action === "speak") sound.play(button.dataset.text || "", button.dataset.voice || "m");
+  if (action === "play-dialog") { const unit = unitById(activeUnitId); playLines(button.closest("[data-seq]"), unit.d.hiwar[Number(button.dataset.dlg)].lines.map((l) => ({ text: l.arabic, voice: l.voice }))); }
   if (action === "play-reading") { const unit = unitById(activeUnitId); playLines(button.closest("[data-seq]"), unit.d.qiraah[Number(button.dataset.textIndex)].paragraphs.map((p) => p.ar)); }
-  if (action === "istima-play-all") { const unit = unitById(activeUnitId); const dlg = unit.d.hiwar[activeDialogue] || unit.d.hiwar[0]; sound.playSequence(dlg.lines.map((l) => l.arabic), { onStep: (i) => markSequence(document.querySelector(".istima-transcript"), i) }); }
+  if (action === "istima-play-all") { const unit = unitById(activeUnitId); const dlg = unit.d.hiwar[activeDialogue] || unit.d.hiwar[0]; sound.playSequence(dlg.lines.map((l) => ({ text: l.arabic, voice: l.voice })), { onStep: (i) => markSequence(document.querySelector(".istima-transcript"), i) }); }
   if (action === "audio-pause") sound.pause();
   if (action === "audio-resume") sound.resume();
   if (action === "audio-stop") { sound.stop(); document.querySelectorAll(".playing").forEach((n) => n.classList.remove("playing")); }

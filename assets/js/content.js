@@ -5,6 +5,9 @@ import olahraga from "./units/olahraga.js";
 import profesi from "./units/profesi.js";
 import kesehatan from "./units/kesehatan.js";
 
+// Penutur perempuan -> suara perempuan (audio dibuat dengan pergeseran nada dari suara dasar).
+const FEMALE_SPEAKERS = new Set(["سَلْمَى", "فَاطِمَةُ", "الْمُدَرِّسَةُ", "شَفِيقَةُ", "عَائِشَةُ", "سِيْمِي", "سَارَةُ", "زَيْنَبُ", "مَرْيَمُ"]);
+export const voiceOf = (speaker) => (FEMALE_SPEAKERS.has(String(speaker).trim()) ? "f" : "m");
 const DETAIL = { hobi, olahraga, profesi, kesehatan };
 
 export const BOOK_INFO = {
@@ -19,6 +22,7 @@ export const SECTION_LABELS = [
 
 export const UNITS = BASE_UNITS.map((unit) => {
   const d = DETAIL[unit.id];
+  d.hiwar.forEach((dlg) => dlg.lines.forEach((l) => { l.voice = voiceOf(l.speaker); }));
   const flatVocab = d.mufradat.flatMap((g) => g.items.map((it) => ({ ...it, group: g.title })));
   const quizItems = d.latihan.flatMap((set) => set.items);
   return {
