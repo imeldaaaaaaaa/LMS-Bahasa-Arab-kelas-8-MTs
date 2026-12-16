@@ -143,9 +143,10 @@ Sesi guru berlaku maksimal 8 jam dan disimpan di `sessionStorage` browser. Serve
 
 ## 6. Audio (sudah termasuk)
 
-Folder `audio/` berisi **534 klip MP3** (±30 menit, ±11 MB) untuk setiap dialog, kosakata, kalimat contoh, contoh tabel, dan paragraf bacaan, ditambah `audio/manifest.json` (peta teks Arab → berkas). Website otomatis memakai klip ini; tombol 🔊 ada di setiap kalimat/kata, dan tombol "Putar dialog/bacaan" memutar berurutan dengan sorotan baris.
+Folder `audio/` berisi **608 klip MP3** (534 suara dasar pria + 74 versi suara perempuan untuk baris dialog penutur perempuan) (±30 menit, ±11 MB) untuk setiap dialog, kosakata, kalimat contoh, contoh tabel, dan paragraf bacaan, ditambah `audio/manifest.json` (peta teks Arab → berkas). Website otomatis memakai klip ini; tombol 🔊 ada di setiap kalimat/kata, dan tombol "Putar dialog/bacaan" memutar berurutan dengan sorotan baris.
 
 - Suara dibuat dengan model neural Arab **Piper `ar_JO-kareem-medium`** (sintetis, bukan penutur asli). Sebagian pelafalan harakat/waqaf bisa kurang sempurna; guru sebaiknya mendengarkan sebelum dipakai di kelas.
+- Penutur perempuan memakai suara dasar yang digeser nada/formant-nya (`tools/make-female-audio.py`); tidak ada model suara perempuan Arab gratis yang tersedia, jadi hasilnya terdengar berbeda dari suara pria namun tetap sintetis. Daftar nama penutur perempuan ada di `assets/js/content.js` (`FEMALE_SPEAKERS`).
 - Jika sebuah teks belum punya klip, website otomatis memakai suara Arab bawaan perangkat (Web Speech API).
 - Mengganti suara dengan rekaman guru: simpan MP3 baru dengan nama berkas yang sama di `audio/clips/` (nama ada di `manifest.json`).
 - Menambah materi baru lalu membuat audionya:
