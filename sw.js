@@ -1,4 +1,4 @@
-const CACHE_NAME = "arab-kelas-viii-v3";
+const CACHE_NAME = "arab-kelas-viii-v4";
 const CORE_ASSETS = [
   "/",
   "/index.html",
@@ -9,7 +9,14 @@ const CORE_ASSETS = [
   "/assets/js/data.js",
   "/assets/js/storage.js",
   "/assets/js/api.js",
-  "/assets/js/app.js"
+  "/assets/js/app.js",
+  "/assets/js/content.js",
+  "/assets/js/audio.js",
+  "/assets/js/units/hobi.js",
+  "/assets/js/units/olahraga.js",
+  "/assets/js/units/profesi.js",
+  "/assets/js/units/kesehatan.js",
+  "/audio/manifest.json"
 ];
 
 self.addEventListener("install", (event) => {
@@ -26,6 +33,8 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
+  // Audio memakai Range request (Safari); biarkan jaringan/browser yang menangani.
+  if (event.request.headers.has("range") || url.pathname.startsWith("/audio/clips/")) return;
   event.respondWith(caches.match(event.request).then((cached) => {
     if (cached) return cached;
     return fetch(event.request).then((response) => {

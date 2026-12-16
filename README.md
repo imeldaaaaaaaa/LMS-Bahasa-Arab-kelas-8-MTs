@@ -9,7 +9,7 @@ Konten inti merujuk pada **Buku Siswa Bahasa Arab MTs Kelas VIII**, Kementerian 
 3. **المهنة — Profesi** (halaman tercetak 59–88)
 4. **الصحة — Kesehatan** (halaman tercetak 89–114)
 
-Dalam setiap unit tersedia Hiwar, Istima', Mufradat, Tarkib, Qira'ah, Latihan Formatif, dan Refleksi. Materi pada website merupakan ringkasan/contoh pembelajaran, bukan salinan lengkap seluruh buku.
+Dalam setiap unit tersedia Hiwar, Istima', Mufradat, Tarkib, Qira'ah, Latihan Formatif, dan Refleksi. Materi disusun dari teks buku yang terbaca (lihat bagian Materi per unit).
 
 ## Fitur yang sudah berfungsi
 
@@ -141,18 +141,26 @@ Sesi guru berlaku maksimal 8 jam dan disimpan di `sessionStorage` browser. Serve
 
 **Penting:** form profil siswa pada versi ini masih berupa identitas lokal/kode penyimpanan, bukan login siswa terverifikasi. Jangan gunakan kode tersebut sebagai pengamanan data nilai resmi. Data siswa belum memiliki pembatasan akses per akun.
 
-## 6. Suara pada bagian Istima'
+## 6. Audio (sudah termasuk)
 
-PDF yang diberikan memuat teks dialog, tetapi tidak menyertakan file rekaman audio tertanam. Karena itu, website menggunakan Web Speech API untuk membacakan teks Arab. Sistem akan memilih Arabic voice jika tersedia; jika tidak, sistem mencoba suara bawaan browser dengan pemberitahuan bahwa pelafalannya mungkin kurang tepat. Hasil suara tetap bergantung pada dukungan browser dan suara yang terpasang di perangkat.
+Folder `audio/` berisi **534 klip MP3** (±30 menit, ±11 MB) untuk setiap dialog, kosakata, kalimat contoh, contoh tabel, dan paragraf bacaan, ditambah `audio/manifest.json` (peta teks Arab → berkas). Website otomatis memakai klip ini; tombol 🔊 ada di setiap kalimat/kata, dan tombol "Putar dialog/bacaan" memutar berurutan dengan sorotan baris.
 
-Untuk suara yang konsisten pada semua perangkat, guru dapat menambahkan rekaman MP3 ke folder `audio/` dengan nama berikut:
+- Suara dibuat dengan model neural Arab **Piper `ar_JO-kareem-medium`** (sintetis, bukan penutur asli). Sebagian pelafalan harakat/waqaf bisa kurang sempurna; guru sebaiknya mendengarkan sebelum dipakai di kelas.
+- Jika sebuah teks belum punya klip, website otomatis memakai suara Arab bawaan perangkat (Web Speech API).
+- Mengganti suara dengan rekaman guru: simpan MP3 baru dengan nama berkas yang sama di `audio/clips/` (nama ada di `manifest.json`).
+- Menambah materi baru lalu membuat audionya:
+  ```bash
+  pip install piper-tts            # dan pasang ffmpeg
+  node tools/collect-arabic.mjs > audio/texts.json
+  python3 tools/generate-audio.py --model /jalur/ar_JO-kareem-medium.onnx
+  ```
+  Model: https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ar_JO-kareem-medium.tar.bz2
+- Audio tidak di-cache offline oleh service worker (agar Safari dapat memutar via Range request); butuh koneksi saat memutar.
 
-- `hobi-istima.mp3`
-- `olahraga-istima.mp3`
-- `profesi-istima.mp3`
-- `kesehatan-istima.mp3`
+## Materi per unit
 
-Jika file MP3 ditemukan, pemutar audio akan menampilkan rekaman tersebut. Jika tidak, website mencoba memakai Web Speech API. Jika suara tetap tidak terdengar, periksa volume/output audio browser atau gunakan MP3 rekaman guru. Perubahan versi service worker juga membantu browser mengambil file aplikasi terbaru setelah deploy.
+Materi lengkap tiap unit ada di `assets/js/units/<unit>.js` (tujuan, peta konsep, kata kunci, beberapa dialog, kosakata berkelompok, penjelasan kaidah dengan tabel, teks bacaan, menulis, set latihan, soal menyimak, refleksi). Validasi: `node tools/validate-units.mjs`.
+Bagian bertanda **Pengayaan** disusun melengkapi buku; **Dari buku** = adaptasi soal buku. Soal bergambar/tabel gambar pada PDF tidak ikut terbaca; daftar bagian yang direkonstruksi ada di "Catatan sumber materi (untuk guru)" pada tab Tujuan tiap unit. Mohon dicocokkan dengan buku cetak, terutama dialog 2–5 tiap unit.
 
 ## 7. Catatan penyimpanan siswa
 
@@ -183,7 +191,7 @@ bahasa-arab-interaktif/
 │   └── logo.svg
 ├── api/progress.js
 ├── apps-script/Code.gs
-├── audio/ (opsional: rekaman MP3 Istima')
+├── audio/ (clips/*.mp3 + manifest.json)
 ├── docs/
 │   ├── referensi-beranda.png
 │   └── referensi-dashboard.png
