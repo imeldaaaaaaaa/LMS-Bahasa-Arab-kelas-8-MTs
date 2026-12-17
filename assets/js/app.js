@@ -3,6 +3,8 @@ import { BOOK_INFO, UNITS, SECTION_LABELS, ISTIMA_QUESTIONS } from "./content.js
 import * as sound from "./audio.js";
 import { loadLocalState, saveLocalState, mergeRemoteState } from "./storage.js";
 import { cloudEnabled, getCloudProgress, saveCloudProgress, saveCloudQuiz } from "./api.js";
+import * as classroom from "./classroom.js";
+import { renderTeacherDashboard, buildCsv } from "./teacher-dashboard.js";
 
 const app = document.querySelector("#app");
 window.LMS_SUPABASE = supabase; // koneksi siap; autentikasi dan sinkronisasi ditambahkan pada tahap berikutnya.
@@ -31,6 +33,8 @@ let audioRate = 1;
 let teacherLoginError = "";
 let teacherSession = null;
 let teacherAuthMode = "login";
+let teacherData = null;
+let teacherUi = { tab: "ringkasan", classId: "all", unitFilter: "all", expanded: null, loading: false, error: "", message: "" };
 try { teacherSession = JSON.parse(sessionStorage.getItem("arabicTeacherSession") || "null"); } catch (error) { teacherSession = null; }
 if (teacherSession?.userId) view = "guru";
 
@@ -70,6 +74,7 @@ function toast(message, type = "success") {
 
 function persist({ sync = true } = {}) {
   saveLocalState(state);
+  if (sync) classroom.scheduleProgressPush(() => state, (status) => { const el = document.querySelector("[data-sync-status]"); if (el) el.textContent = status === "ok" ? "Tersinkron ke kelas (Supabase)" : "Tersimpan lokal · sinkronisasi kelas tertunda"; });
   if (sync && cloudEnabled()) {
     saveCloudProgress(state).then(() => {
       const status = document.querySelector("[data-sync-status]");
@@ -412,18 +417,36 @@ function renderTeacherLogin() {
   </section></main>`;
 }
 
-function renderTeacher() {
-  return `<main class="page teacher-page"><section class="page-title-row"><div><span class="eyebrow">RUANG KHUSUS PENGAJAR</span><h1>Assalamu'alaikum, Guru 👋</h1><p>Selamat datang di dashboard pengajar Bahasa Arab MTs kelas VIII.</p></div><div class="teacher-icon">👩‍🏫</div></section>
-    <section class="teacher-welcome"><div><span>PORTAL GURU</span><h2>Kelola kegiatan pembelajaran dengan terarah.</h2><p>Pilih unit untuk meninjau Hiwar, Istima', Mufradat, Tarkib, Qira'ah, latihan, dan refleksi.</p></div><div class="teacher-welcome-icon">📚</div></section>
+function renderTeacherMateri() {
+  return `<section class="teacher-welcome"><div><span>PORTAL GURU</span><h2>Kelola kegiatan pembelajaran dengan terarah.</h2><p>Pilih unit untuk meninjau Hiwar, Istima', Mufradat, Tarkib, Qira'ah, latihan, dan refleksi.</p></div><div class="teacher-welcome-icon">📚</div></section>
     <div class="teacher-dashboard-grid">${UNITS.map(unit=>`<article class="panel teacher-unit-card"><div class="mini-unit-icon ${unit.color}">${unit.icon}</div><span class="eyebrow">UNIT ${unit.number} · HLM. ${unit.pages}</span><h2>${escapeHTML(unit.title)}</h2><p class="arabic" lang="ar" dir="rtl">${unit.arabic}</p><div class="teacher-unit-actions"><button class="btn btn-primary" data-action="open-unit" data-unit="${unit.id}" data-section="hiwar">Lihat materi</button><button class="btn btn-secondary" data-action="open-unit" data-unit="${unit.id}" data-section="istima">Buka Istima'</button></div></article>`).join("")}</div>
     <div class="teacher-grid"><section class="panel"><span class="side-note-icon">🧭</span><h2>Alur pembelajaran</h2><ol class="teacher-steps"><li>Awali dengan Hiwar untuk mengenalkan konteks percakapan.</li><li>Gunakan Istima' untuk melatih keterampilan menyimak.</li><li>Latih Mufradat dan pengucapan kosakata.</li><li>Bahas Tarkib dengan contoh yang tersedia.</li><li>Ajak siswa membaca Qira'ah dan mengerjakan latihan formatif.</li><li>Tutup pembelajaran dengan refleksi dan Mutiara Hikmah.</li></ol></section>
-    <section class="panel"><span class="side-note-icon">☁️</span><h2>Status penyimpanan</h2><p>${cloudEnabled()?"Integrasi Google Apps Script aktif. Progres siswa dapat disinkronkan sesuai konfigurasi project.":"Project masih menggunakan penyimpanan lokal. Aktifkan Apps Script dan Vercel API untuk sinkronisasi cloud."}</p><div class="connection-state ${cloudEnabled()?"connected":"offline"}"><span></span>${cloudEnabled()?"Mode cloud diaktifkan":"Mode lokal aktif"}</div><a class="text-link inline-link" href="/README.md" target="_blank" rel="noreferrer">Buka panduan instalasi ↗</a><p class="small-muted">Rekap nilai lintas siswa dan pengelolaan akun siswa belum tersedia pada versi ini. Dashboard ini memisahkan akses guru dan menyediakan pintasan materi.</p></section></div>
-    <section class="panel teacher-note"><b>Catatan sumber materi</b><p>Materi mengacu pada Buku Siswa Bahasa Arab MTs Kelas VIII, Kementerian Agama RI (2025), Unit 1–4. Bagian Istima' menggunakan dialog tertulis pada buku sebagai bahan latihan menyimak; PDF yang diberikan tidak menyertakan rekaman audio.</p></section>
+    <section class="panel"><span class="side-note-icon">☁️</span><h2>Status penyimpanan</h2><p>Data kelas, progres, dan nilai siswa disimpan di Supabase. Siswa bergabung memakai kode kelas dari tab <b>Kelas</b>.</p><div class="connection-state connected"><span></span>Supabase terhubung</div><a class="text-link inline-link" href="/SUPABASE-KELAS-PANDUAN.md" target="_blank" rel="noreferrer">Panduan pengaturan kelas ↗</a></section></div>
+    <section class="panel teacher-note"><b>Catatan sumber materi</b><p>Materi mengacu pada Buku Siswa Bahasa Arab MTs Kelas VIII, Kementerian Agama RI (2025), Unit 1–4. Bagian Istima' menggunakan dialog tertulis pada buku sebagai bahan latihan menyimak; PDF yang diberikan tidak menyertakan rekaman audio.</p></section>`;
+}
+
+function renderTeacher() {
+  return `<main class="page teacher-page">
+    ${renderTeacherDashboard(teacherUi, teacherData, UNITS, renderTeacherMateri())}
   </main>`;
 }
 
+async function refreshTeacherData() {
+  if (!teacherSession?.userId || teacherUi.loading) return;
+  teacherUi.loading = true; teacherUi.error = "";
+  if (view === "guru") render();
+  try {
+    teacherData = await classroom.loadTeacherData();
+    if (teacherUi.classId !== "all" && !teacherData.classes.some((c) => c.id === teacherUi.classId)) teacherUi.classId = "all";
+  } catch (error) {
+    teacherUi.error = error.message;
+  }
+  teacherUi.loading = false;
+  if (view === "guru") render();
+}
+
 function renderProfileModal() {
-  return `<div class="modal-backdrop" data-action="close-profile"><form class="profile-modal" data-form="profile"><button type="button" class="modal-close" data-action="close-profile">×</button><span class="eyebrow">PROFIL BELAJAR</span><h2>Siapa nama panggilanmu?</h2><p>Isi nama dan kelas untuk menampilkan sapaan di ruang belajarmu. Ini bukan login akun terverifikasi.</p><label class="field-label" for="profile-name">Nama panggilan</label><input id="profile-name" name="name" maxlength="40" required value="${escapeHTML(state.profile?.name === "Sahabat Madrasah" ? "" : state.profile?.name || "")}" placeholder="Contoh: Ahmad"/><label class="field-label" for="profile-class">Kelas</label><select id="profile-class" name="className"><option value="VIII" ${state.profile?.className==="VIII"?"selected":""}>VIII</option><option value="VIII A" ${state.profile?.className==="VIII A"?"selected":""}>VIII A</option><option value="VIII B" ${state.profile?.className==="VIII B"?"selected":""}>VIII B</option><option value="VIII C" ${state.profile?.className==="VIII C"?"selected":""}>VIII C</option></select><label class="field-label" for="student-id">Kode penyimpanan siswa</label><input id="student-id" name="studentId" maxlength="40" value="${escapeHTML(state.profile?.studentId || "")}" placeholder="Gunakan kode unik, misalnya VIII-001"/><small class="field-help">Kode dibuat otomatis pada perangkat ini. Jika ingin melanjutkan progres dari perangkat lain saat database cloud aktif, gunakan kode yang sama. Kode ini belum memverifikasi identitas.</small><button class="btn btn-primary full-width" type="submit">Simpan Profil</button></form></div>`;
+  return `<div class="modal-backdrop" data-action="close-profile"><form class="profile-modal" data-form="profile"><button type="button" class="modal-close" data-action="close-profile">×</button><span class="eyebrow">PROFIL BELAJAR</span><h2>Siapa nama panggilanmu?</h2><p>Isi namamu. Jika gurumu memberi <b>kode kelas</b>, masukkan juga agar progres dan nilaimu terlihat oleh guru.</p><label class="field-label" for="profile-name">Nama panggilan</label><input id="profile-name" name="name" maxlength="40" required value="${escapeHTML(state.profile?.name === "Sahabat Madrasah" ? "" : state.profile?.name || "")}" placeholder="Contoh: Ahmad"/><label class="field-label" for="profile-class">Kelas</label><select id="profile-class" name="className"><option value="VIII" ${state.profile?.className==="VIII"?"selected":""}>VIII</option><option value="VIII A" ${state.profile?.className==="VIII A"?"selected":""}>VIII A</option><option value="VIII B" ${state.profile?.className==="VIII B"?"selected":""}>VIII B</option><option value="VIII C" ${state.profile?.className==="VIII C"?"selected":""}>VIII C</option></select><label class="field-label" for="class-code">Kode kelas (dari guru)</label><input id="class-code" name="classCode" maxlength="8" autocomplete="off" style="text-transform:uppercase" value="${escapeHTML(state.profile?.classCode || "")}" placeholder="Contoh: K7M2QX"/>${state.profile?.classId ? `<small class="field-help joined-note">✅ Terhubung ke kelas <b>${escapeHTML(state.profile.joinedClassName || "")}</b>. Mengganti kode akan memindahkanmu ke kelas lain.</small>` : `<small class="field-help">Kosongkan jika belajar mandiri tanpa kelas.</small>`}<div class="auth-error class-join-error" hidden></div><label class="field-label" for="student-id">Kode penyimpanan siswa</label><input id="student-id" name="studentId" maxlength="40" value="${escapeHTML(state.profile?.studentId || "")}" placeholder="Gunakan kode unik, misalnya VIII-001"/><small class="field-help">Kode dibuat otomatis pada perangkat ini. Jika ingin melanjutkan progres dari perangkat lain saat database cloud aktif, gunakan kode yang sama. Kode ini belum memverifikasi identitas.</small><button class="btn btn-primary full-width" type="submit">Simpan Profil</button></form></div>`;
 }
 
 function render() {
@@ -445,6 +468,7 @@ function render() {
 
 function navigate(nextView) {
   if (nextView === "guru" && !teacherSession?.userId) nextView = "teacher-login";
+  if (nextView === "guru" && teacherSession?.userId && !teacherData && !teacherUi.loading) setTimeout(refreshTeacherData, 0);
   if (nextView === "teacher-login" && teacherSession?.userId) nextView = "guru";
   view = nextView;
   document.body.classList.remove("profile-open");
@@ -491,7 +515,7 @@ function checkQuiz(unitId) {
   if (!Object.keys(quizSelections).length) return;
   const score = questions.reduce((sum,q,i)=>sum+(Number(quizSelections[i])===q.a?1:0),0);
   quizChecked = true;
-  const result = { unitId, unitTitle: `Unit ${unit.number}: ${unit.title} · Set ${quizSet + 1}`, score, total: questions.length, at: new Date().toISOString() };
+  const result = { kind: "latihan", setNo: quizSet + 1, unitId, unitTitle: `Unit ${unit.number}: ${unit.title} · Set ${quizSet + 1}`, score, total: questions.length, at: new Date().toISOString() };
   state.quizResults.push(result);
   state.xp += score * 5;
   markStudyActivity();
@@ -501,6 +525,7 @@ function checkQuiz(unitId) {
     state.xp += 10;
   }
   persist();
+  classroom.pushQuizResult(state, result).catch((error) => console.warn("Nilai belum tersimpan ke Supabase:", error));
   if (cloudEnabled()) saveCloudQuiz(state.profile.studentId, result).catch((error)=>console.warn("Kuis belum tersimpan ke cloud:",error));
   toast(`Kuis selesai: ${score}/${questions.length}. XP ditambahkan!`);
   render();
@@ -538,6 +563,7 @@ function checkIstima(unitId) {
   }
   markStudyActivity();
   persist();
+  classroom.pushQuizResult(state, result).catch((error) => console.warn("Nilai Istima belum tersimpan ke Supabase:", error));
   if (cloudEnabled()) saveCloudQuiz(state.profile.studentId, result).catch((error) => console.warn("Hasil Istima belum tersimpan ke cloud:", error));
   istimaChecked = true;
   toast(`Latihan Istima' selesai: ${score}/${questions.length}.`);
@@ -586,6 +612,8 @@ async function activateTeacherSession(user) {
   }
   teacherSession = { userId: user.id, email: user.email, fullName: profile.full_name, role: profile.role };
   sessionStorage.setItem("arabicTeacherSession", JSON.stringify(teacherSession));
+  teacherData = null; teacherUi = { tab: "ringkasan", classId: "all", unitFilter: "all", expanded: null, loading: false, error: "", message: "" };
+  refreshTeacherData();
   view = "guru";
   render();
 }
@@ -607,7 +635,7 @@ async function restoreTeacherSession() {
 function logoutTeacher() {
   sound.stop();
   supabase.auth.signOut();
-  teacherSession = null;
+  teacherSession = null; teacherData = null;
   sessionStorage.removeItem("arabicTeacherSession");
   view = "home";
   toast("Kamu sudah keluar dari portal guru.", "info");
@@ -625,6 +653,24 @@ app.addEventListener("click", (event) => {
   const action = button.dataset.action;
   if (action === "navigate") navigate(button.dataset.view);
   if (action === "teacher-logout") logoutTeacher();
+  if (action === "teacher-tab") { teacherUi.tab = button.dataset.tab; teacherUi.expanded = null; teacherUi.message = ""; render(); }
+  if (action === "teacher-refresh") refreshTeacherData();
+  if (action === "teacher-open") { teacherUi.classId = button.dataset.class || "all"; teacherUi.tab = button.dataset.tab; teacherUi.expanded = null; render(); }
+  if (action === "teacher-expand") { teacherUi.expanded = teacherUi.expanded === button.dataset.id ? null : button.dataset.id; render(); }
+  if (action === "teacher-copy-code") { navigator.clipboard?.writeText(button.dataset.code).then(() => toast(`Kode ${button.dataset.code} disalin.`), () => toast(`Kode kelas: ${button.dataset.code}`, "info")); }
+  if (action === "teacher-delete-class" && confirm(`Hapus kelas "${button.dataset.name}"? Daftar siswa di kelas ini ikut terhapus (data nilai siswa tidak dihapus dari akun siswa).`)) {
+    classroom.deleteClass(button.dataset.class).then(() => { if (teacherUi.classId === button.dataset.class) teacherUi.classId = "all"; toast("Kelas dihapus."); return refreshTeacherData(); }).catch((error) => toast(error.message, "warning"));
+  }
+  if (action === "teacher-remove-student" && confirm(`Keluarkan ${button.dataset.name} dari kelas?`)) {
+    classroom.removeStudent(button.dataset.id).then(() => { toast("Siswa dikeluarkan dari kelas."); return refreshTeacherData(); }).catch((error) => toast(error.message, "warning"));
+  }
+  if (action === "teacher-export" && teacherData) {
+    const csv = buildCsv(button.dataset.kind, teacherUi, teacherData, UNITS);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    link.download = `nilai-bahasa-arab-${button.dataset.kind}-${dateKey()}.csv`;
+    document.body.appendChild(link); link.click(); link.remove();
+  }
   if (action === "toggle-teacher-auth") { teacherAuthMode = teacherAuthMode === "login" ? "register" : "login"; teacherLoginError = ""; render(); }
   if (action === "open-unit") openUnit(button.dataset.unit, button.dataset.section || "hiwar");
   if (action === "change-section") {
@@ -671,6 +717,8 @@ app.addEventListener("click", (event) => {
 });
 
 app.addEventListener("change", (event) => {
+  if (event.target.matches("[data-teacher-class]")) { teacherUi.classId = event.target.value; teacherUi.expanded = null; render(); return; }
+  if (event.target.matches("[data-teacher-unit]")) { teacherUi.unitFilter = event.target.value; render(); return; }
   if (event.target.matches("[data-audio-rate]")) { audioRate = Number(event.target.value) || 1; sound.setRate(audioRate); document.querySelectorAll("[data-audio-rate]").forEach((n) => { n.value = String(audioRate); }); }
   if (event.target.matches("[data-istima-option]")) {
     istimaSelections[event.target.dataset.istimaOption] = Number(event.target.value);
@@ -708,18 +756,36 @@ app.addEventListener("submit", (event) => {
     handleTeacherAuth(event.target);
     return;
   }
+  if (event.target.matches('[data-form="teacher-class"]')) {
+    event.preventDefault();
+    const name = event.target.elements.name.value.trim();
+    if (!name) return;
+    classroom.createClass(name).then((created) => { teacherUi.classId = created.id; teacherUi.message = ""; toast(`Kelas ${created.name} dibuat. Kode: ${created.join_code}`); return refreshTeacherData(); })
+      .catch((error) => { teacherUi.message = error.message; render(); });
+    return;
+  }
   if (event.target.matches('[data-form="profile"]')) {
     event.preventDefault();
     const form = event.target;
     const name = form.elements.name.value.trim();
     const className = form.elements.className.value;
     const typedId = form.elements.studentId.value.trim();
+    const code = (form.elements.classCode?.value || "").trim().toUpperCase();
     if (!name) return;
-    state.profile = { name, className, studentId: typedId || state.profile?.studentId || `siswa-${Date.now()}` };
-    persist();
-    document.body.classList.remove("profile-open");
-    toast("Profil belajar disimpan.");
-    render();
+    const joined = { userId: state.profile?.userId, classId: state.profile?.classId, classCode: state.profile?.classCode, joinedClassName: state.profile?.joinedClassName, joinedName: state.profile?.joinedName };
+    state.profile = { name, className, studentId: typedId || state.profile?.studentId || `siswa-${Date.now()}`, ...joined };
+    const needJoin = code && (code !== joined.classCode || name !== (state.profile.joinedName || ""));
+    const finish = (message, type) => { persist(); document.body.classList.remove("profile-open"); toast(message, type); render(); };
+    if (!needJoin) { finish("Profil belajar disimpan."); return; }
+    const button = form.querySelector('button[type="submit"]'); if (button) { button.disabled = true; button.textContent = "Menghubungkan ke kelas..."; }
+    classroom.joinClass(code, name).then((info) => {
+      state.profile = { ...state.profile, ...info, joinedName: name };
+      classroom.pushProgress(state).catch(() => {});
+      finish(`Berhasil bergabung ke kelas ${info.joinedClassName}.`);
+    }).catch((error) => {
+      if (button) { button.disabled = false; button.textContent = "Simpan profil"; }
+      const box = form.querySelector(".class-join-error"); if (box) { box.textContent = error.message; box.hidden = false; }
+    });
   }
 });
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = "arab-kelas-viii-v5";
+const CACHE_NAME = "arab-kelas-viii-v6";
 const CORE_ASSETS = [
   "/",
   "/index.html",
@@ -12,6 +12,9 @@ const CORE_ASSETS = [
   "/assets/js/app.js",
   "/assets/js/content.js",
   "/assets/js/audio.js",
+  "/assets/js/classroom.js",
+  "/assets/js/teacher-dashboard.js",
+  "/assets/js/supabase-client.js",
   "/assets/js/units/hobi.js",
   "/assets/js/units/olahraga.js",
   "/assets/js/units/profesi.js",
