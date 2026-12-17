@@ -5,5 +5,7 @@
  */
 window.BAHASA_ARAB_CONFIG = {
   useCloudApi: false,
-  apiPath: "/api/progress"
+  apiPath: "/api/progress",
+  supabaseUrl: "https://qrcvwjllehhfcdpzdkia.supabase.co",
+  supabasePublishableKey: "sb_publishable_fE8ofvGi57hlC7f6HJ7tIg_3XaFHFQC"
 };

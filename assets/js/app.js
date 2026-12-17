@@ -1,9 +1,11 @@
+import { supabase } from "./supabase-client.js";
 import { BOOK_INFO, UNITS, SECTION_LABELS, ISTIMA_QUESTIONS } from "./content.js";
 import * as sound from "./audio.js";
 import { loadLocalState, saveLocalState, mergeRemoteState } from "./storage.js";
-import { cloudEnabled, getCloudProgress, saveCloudProgress, saveCloudQuiz, teacherLogin, verifyTeacherSession } from "./api.js";
+import { cloudEnabled, getCloudProgress, saveCloudProgress, saveCloudQuiz } from "./api.js";
 
 const app = document.querySelector("#app");
+window.LMS_SUPABASE = supabase; // koneksi siap; autentikasi dan sinkronisasi ditambahkan pada tahap berikutnya.
 let state = loadLocalState();
 let view = "home";
 let activeUnitId = UNITS[0].id;
@@ -28,8 +30,9 @@ let showMeaning = true;
 let audioRate = 1;
 let teacherLoginError = "";
 let teacherSession = null;
+let teacherAuthMode = "login";
 try { teacherSession = JSON.parse(sessionStorage.getItem("arabicTeacherSession") || "null"); } catch (error) { teacherSession = null; }
-if (teacherSession?.token) view = "guru";
+if (teacherSession?.userId) view = "guru";
 
 const CORE_SECTIONS = ["hiwar", "istima", "mufradat", "tarkib", "qiraah", "latihan"];
 const unitById = (id) => UNITS.find((unit) => unit.id === id) || UNITS[0];
@@ -100,7 +103,7 @@ function progressBar(percent, extraClass = "") {
 }
 
 function header() {
-  const teacherMode = Boolean(teacherSession?.token);
+  const teacherMode = Boolean(teacherSession?.userId);
   const nav = teacherMode
     ? [["guru", "Dashboard Guru", "♧"], ["materi", "Materi", "▤"]]
     : [["home", "Beranda", "⌂"], ["dashboard", "Dashboard", "▦"], ["materi", "Materi", "▤"], ["latihan", "Latihan & Kuis", "✎"], ["progress", "Progres", "◔"], ["teacher-login", "Portal Guru", "♧"]];
@@ -391,17 +394,20 @@ function renderProgress() {
 }
 
 function renderTeacherLogin() {
-  const cloudReady = cloudEnabled();
+  const isRegister = teacherAuthMode === "register";
   return `<main class="page auth-page"><section class="auth-card">
-    <div class="auth-mark">👩‍🏫</div><span class="eyebrow">AREA KHUSUS PENGAJAR</span><h1>Login Guru</h1><p>Masuk ke ruang guru yang terpisah dari dashboard siswa. Akun diverifikasi melalui Google Apps Script.</p>
-    ${!cloudReady ? `<div class="auth-alert"><b>Login belum diaktifkan</b><p>Aktifkan integrasi Google Apps Script dan konfigurasi akun guru terlebih dahulu. Petunjuk tersedia pada README project.</p></div>` : ""}
+    <div class="auth-mark">👩‍🏫</div><span class="eyebrow">AREA KHUSUS PENGAJAR</span>
+    <h1>${isRegister ? "Daftar Akun Guru" : "Login Guru"}</h1>
+    <p>${isRegister ? "Buat akun pengajar. Gunakan email aktif untuk menerima tautan verifikasi." : "Masuk ke dashboard pengajar menggunakan akun yang sudah terdaftar."}</p>
     ${teacherLoginError ? `<div class="auth-error">${escapeHTML(teacherLoginError)}</div>` : ""}
-    <form data-form="teacher-login">
-      <label class="field-label" for="teacher-email">Email guru</label><input id="teacher-email" name="email" type="email" autocomplete="username" required placeholder="nama@madrasah.sch.id" ${!cloudReady?"disabled":""}/>
-      <label class="field-label" for="teacher-password">Kata sandi</label><input id="teacher-password" name="password" type="password" autocomplete="current-password" required placeholder="Masukkan kata sandi" ${!cloudReady?"disabled":""}/>
-      <button class="btn btn-primary full-width" type="submit" ${!cloudReady?"disabled":""}>Masuk ke Dashboard Guru ↗</button>
+    <form data-form="teacher-auth">
+      ${isRegister ? `<label class="field-label" for="teacher-name">Nama lengkap</label><input id="teacher-name" name="name" type="text" autocomplete="name" required maxlength="100" placeholder="Nama lengkap guru"/>` : ""}
+      <label class="field-label" for="teacher-email">Email guru</label><input id="teacher-email" name="email" type="email" autocomplete="email" required placeholder="nama@madrasah.sch.id"/>
+      <label class="field-label" for="teacher-password">Kata sandi</label><input id="teacher-password" name="password" type="password" autocomplete="${isRegister ? "new-password" : "current-password"}" minlength="8" required placeholder="Minimal 8 karakter"/>
+      <button class="btn btn-primary full-width" type="submit">${isRegister ? "Daftar sebagai Guru" : "Masuk ke Dashboard Guru"} ↗</button>
     </form>
-    <div class="auth-footnote"><span>🔒</span><small>Akun guru diverifikasi di server. Kata sandi tidak disimpan di source code website.</small></div>
+    <button class="text-link auth-back" data-action="toggle-teacher-auth">${isRegister ? "Sudah punya akun? Login" : "Belum punya akun? Daftar sebagai Guru"}</button>
+    <div class="auth-footnote"><span>🔒</span><small>Akun guru dikelola melalui Supabase Auth. Email harus diverifikasi sebelum dapat digunakan.</small></div>
     <button class="text-link auth-back" data-action="navigate" data-view="home">← Kembali ke beranda siswa</button>
   </section></main>`;
 }
@@ -421,8 +427,8 @@ function renderProfileModal() {
 }
 
 function render() {
-  if (view === "guru" && !teacherSession?.token) view = "teacher-login";
-  if (view === "teacher-login" && teacherSession?.token) view = "guru";
+  if (view === "guru" && !teacherSession?.userId) view = "teacher-login";
+  if (view === "teacher-login" && teacherSession?.userId) view = "guru";
   const pages = {
     home: renderHome,
     dashboard: renderDashboard,
@@ -438,8 +444,8 @@ function render() {
 }
 
 function navigate(nextView) {
-  if (nextView === "guru" && !teacherSession?.token) nextView = "teacher-login";
-  if (nextView === "teacher-login" && teacherSession?.token) nextView = "guru";
+  if (nextView === "guru" && !teacherSession?.userId) nextView = "teacher-login";
+  if (nextView === "teacher-login" && teacherSession?.userId) nextView = "guru";
   view = nextView;
   document.body.classList.remove("profile-open");
   render();
@@ -538,55 +544,69 @@ function checkIstima(unitId) {
   render();
 }
 
-async function handleTeacherLogin(form) {
-  if (!cloudEnabled()) {
-    teacherLoginError = "Aktifkan integrasi Google Apps Script terlebih dahulu. Lihat bagian autentikasi guru pada README.";
-    render();
-    return;
-  }
+async function handleTeacherAuth(form) {
   const submit = form.querySelector('button[type="submit"]');
-  if (submit) { submit.disabled = true; submit.textContent = "Memeriksa akun..."; }
+  if (submit) { submit.disabled = true; submit.textContent = "Memproses..."; }
   teacherLoginError = "";
+  const email = form.elements.email.value.trim().toLowerCase();
+  const password = form.elements.password.value;
   try {
-    const result = await teacherLogin(form.elements.email.value.trim(), form.elements.password.value);
-    if (!result?.ok || !result.token) throw new Error(result?.message || "Login guru gagal.");
-    teacherSession = { token: result.token, email: result.email, expiresAt: result.expiresAt };
-    sessionStorage.setItem("arabicTeacherSession", JSON.stringify(teacherSession));
-    view = "guru";
-    teacherLoginError = "";
-    toast("Login guru berhasil.");
-    render();
+    if (teacherAuthMode === "register") {
+      const fullName = form.elements.name.value.trim();
+      const { data, error } = await supabase.auth.signUp({
+        email, password,
+        options: { data: { full_name: fullName, role: "teacher" } }
+      });
+      if (error) throw error;
+      if (!data.session) {
+        teacherLoginError = "Pendaftaran berhasil. Periksa email untuk verifikasi, lalu login kembali.";
+        render();
+        return;
+      }
+      await activateTeacherSession(data.user);
+      toast("Pendaftaran guru berhasil.");
+    } else {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      await activateTeacherSession(data.user);
+      toast("Login guru berhasil.");
+    }
   } catch (error) {
-    teacherLoginError = error.message || "Tidak dapat memverifikasi akun guru.";
+    teacherLoginError = error.message || "Autentikasi gagal. Periksa kembali data akun.";
     render();
   }
 }
 
+async function activateTeacherSession(user) {
+  const { data: profile, error } = await supabase.from("profiles").select("id, role, full_name").eq("id", user.id).single();
+  if (error) throw new Error("Profil akun belum tersedia. Pastikan SQL trigger profil sudah dipasang di Supabase.");
+  if (profile.role !== "teacher" && profile.role !== "admin") {
+    await supabase.auth.signOut();
+    throw new Error("Akun ini bukan akun guru.");
+  }
+  teacherSession = { userId: user.id, email: user.email, fullName: profile.full_name, role: profile.role };
+  sessionStorage.setItem("arabicTeacherSession", JSON.stringify(teacherSession));
+  view = "guru";
+  render();
+}
+
 async function restoreTeacherSession() {
-  if (!teacherSession?.token) return;
-  if (!cloudEnabled()) {
+  if (!teacherSession?.userId) return;
+  const { data: { session }, error } = await supabase.auth.getSession();
+  if (error || !session?.user || session.user.id !== teacherSession.userId) {
     teacherSession = null;
     sessionStorage.removeItem("arabicTeacherSession");
     if (view === "guru") view = "teacher-login";
     render();
     return;
   }
-  try {
-    const result = await verifyTeacherSession(teacherSession.token);
-    if (!result?.valid) throw new Error("Sesi guru tidak berlaku.");
-    teacherSession = { ...teacherSession, email: result.email, expiresAt: result.expiresAt };
-    sessionStorage.setItem("arabicTeacherSession", JSON.stringify(teacherSession));
-  } catch (error) {
-    teacherSession = null;
-    sessionStorage.removeItem("arabicTeacherSession");
-    if (view === "guru") view = "teacher-login";
-    render();
-    toast("Sesi guru berakhir. Silakan login kembali.", "warning");
-  }
+  try { await activateTeacherSession(session.user); }
+  catch { teacherSession = null; sessionStorage.removeItem("arabicTeacherSession"); view = "teacher-login"; render(); }
 }
 
 function logoutTeacher() {
   sound.stop();
+  supabase.auth.signOut();
   teacherSession = null;
   sessionStorage.removeItem("arabicTeacherSession");
   view = "home";
@@ -605,6 +625,7 @@ app.addEventListener("click", (event) => {
   const action = button.dataset.action;
   if (action === "navigate") navigate(button.dataset.view);
   if (action === "teacher-logout") logoutTeacher();
+  if (action === "toggle-teacher-auth") { teacherAuthMode = teacherAuthMode === "login" ? "register" : "login"; teacherLoginError = ""; render(); }
   if (action === "open-unit") openUnit(button.dataset.unit, button.dataset.section || "hiwar");
   if (action === "change-section") {
     sound.stop();
@@ -682,9 +703,9 @@ app.addEventListener("input", (event) => {
 });
 
 app.addEventListener("submit", (event) => {
-  if (event.target.matches('[data-form="teacher-login"]')) {
+  if (event.target.matches('[data-form="teacher-auth"]')) {
     event.preventDefault();
-    handleTeacherLogin(event.target);
+    handleTeacherAuth(event.target);
     return;
   }
   if (event.target.matches('[data-form="profile"]')) {
