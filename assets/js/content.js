@@ -17,7 +17,8 @@ export const BOOK_INFO = {
 
 export const SECTION_LABELS = [
   { id: "tujuan", label: "Tujuan", arabic: "الأهداف", icon: "🎯", sub: "Tujuan, peta konsep, kata kunci" },
-  ...BASE_SECTIONS
+  ...BASE_SECTIONS,
+  { id: "kamus", label: "Kamus", arabic: "قَامُوس", icon: "📖", sub: "Kamus mini kosakata unit ini" }
 ];
 
 export const UNITS = BASE_UNITS.map((unit) => {

@@ -23,3 +23,6 @@ Klik nama profil → isi nama, **Kode kelas** → Simpan Profil. Setelah itu pro
 
 ## E. Halaman Masuk Siswa
 Menu **Masuk Siswa** (atau tombol "Masuk dengan kode kelas" di beranda) → isi nama + kode kelas. Setelah masuk, menu berubah jadi **Kelasku** dan ada tombol "Keluar dari kelas ini".
+
+## F. Kamus & Mini Game
+Menu **Kamus** (semua kosakata, bisa dicari Arab/Indonesia) dan tab **Kamus** di tiap unit. Menu **Game**: Susun Kata (10 level), Pasangan Memori, Dengar & Tebak, Kilat 60 Detik. XP dan skor terbaik tersimpan di perangkat (state.games).

@@ -4,6 +4,7 @@ import * as sound from "./audio.js";
 import { loadLocalState, saveLocalState, mergeRemoteState } from "./storage.js";
 import { cloudEnabled, getCloudProgress, saveCloudProgress, saveCloudQuiz } from "./api.js";
 import * as classroom from "./classroom.js";
+import * as games from "./games.js";
 import { renderTeacherDashboard, buildCsv } from "./teacher-dashboard.js";
 
 const app = document.querySelector("#app");
@@ -41,6 +42,7 @@ if (teacherSession?.userId) view = "guru";
 const CORE_SECTIONS = ["hiwar", "istima", "mufradat", "tarkib", "qiraah", "latihan"];
 const unitById = (id) => UNITS.find((unit) => unit.id === id) || UNITS[0];
 const escapeHTML = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+games.initGames({ esc: escapeHTML, sound, getState: () => state, persist: () => persist(), render: () => render() });
 const sectionDone = (unitId, sectionId) => (state.completedSections[unitId] || []).includes(sectionId);
 const completedCount = (unitId) => (state.completedSections[unitId] || []).filter((id) => CORE_SECTIONS.includes(id)).length;
 const unitPercent = (unitId) => Math.round((completedCount(unitId) / CORE_SECTIONS.length) * 100);
@@ -111,7 +113,7 @@ function header() {
   const teacherMode = Boolean(teacherSession?.userId);
   const nav = teacherMode
     ? [["guru", "Dashboard Guru", "♧"], ["materi", "Materi", "▤"]]
-    : [["home", "Beranda", "⌂"], ["dashboard", "Dashboard", "▦"], ["materi", "Materi", "▤"], ["latihan", "Latihan & Kuis", "✎"], ["progress", "Progres", "◔"], ["student-login", state.profile?.classId ? "Kelasku" : "Masuk Siswa", "🎓"], ["teacher-login", "Portal Guru", "♧"]];
+    : [["home", "Beranda", "⌂"], ["dashboard", "Dashboard", "▦"], ["materi", "Materi", "▤"], ["kamus", "Kamus", "📖"], ["game", "Game", "🎮"], ["latihan", "Latihan", "✎"], ["progress", "Progres", "◔"], ["student-login", state.profile?.classId ? "Kelasku" : "Masuk Siswa", "🎓"], ["teacher-login", "Portal Guru", "♧"]];
   return `
     <header class="site-header">
       <a class="brand" href="#beranda" data-action="navigate" data-view="${teacherMode ? "guru" : "home"}" aria-label="Beranda Bahasa Arab Kelas VIII">
@@ -362,7 +364,7 @@ function renderRefleksi(unit) {
 function renderUnit() {
   const unit = unitById(activeUnitId);
   const section = SECTION_LABELS.find((s) => s.id === activeSection) || SECTION_LABELS[0];
-  const renderers = { tujuan: renderTujuan, hiwar: renderHiwar, istima: renderIstima, mufradat: renderMufradat, tarkib: renderTarkib, qiraah: renderQiraah, latihan: renderLatihan, refleksi: renderRefleksi };
+  const renderers = { kamus: games.renderKamusUnit, tujuan: renderTujuan, hiwar: renderHiwar, istima: renderIstima, mufradat: renderMufradat, tarkib: renderTarkib, qiraah: renderQiraah, latihan: renderLatihan, refleksi: renderRefleksi };
   const content = (renderers[activeSection] || renderHiwar)(unit);
   const pct = unitPercent(unit.id);
   return `<main class="page unit-page">
@@ -489,6 +491,8 @@ function render() {
     progress: renderProgress,
     "teacher-login": renderTeacherLogin,
     "student-login": renderStudentLogin,
+    kamus: games.renderKamusPage,
+    game: games.renderGamePage,
     guru: renderTeacher
   };
   const content = (pages[view] || renderHome)();
@@ -499,6 +503,7 @@ function navigate(nextView) {
   if (nextView === "guru" && !teacherSession?.userId) nextView = "teacher-login";
   if (nextView === "guru" && teacherSession?.userId && !teacherData && !teacherUi.loading) setTimeout(refreshTeacherData, 0);
   if (nextView === "teacher-login" && teacherSession?.userId) nextView = "guru";
+  if (nextView !== view) { games.leaveGame(); games.resetKamus(); }
   view = nextView;
   document.body.classList.remove("profile-open");
   render();
@@ -682,6 +687,7 @@ app.addEventListener("click", (event) => {
   const action = button.dataset.action;
   if (action === "navigate") navigate(button.dataset.view);
   if (action === "teacher-logout") logoutTeacher();
+  if (/^(game|susun|memori|dengar|kilat|kamus)-/.test(action)) games.handleGameAction(action, button);
   if (action === "teacher-tab") { teacherUi.tab = button.dataset.tab; teacherUi.expanded = null; teacherUi.message = ""; render(); }
   if (action === "teacher-refresh") refreshTeacherData();
   if (action === "teacher-open") { teacherUi.classId = button.dataset.class || "all"; teacherUi.tab = button.dataset.tab; teacherUi.expanded = null; render(); }
@@ -703,7 +709,7 @@ app.addEventListener("click", (event) => {
   if (action === "toggle-teacher-auth") { teacherAuthMode = teacherAuthMode === "login" ? "register" : "login"; teacherLoginError = ""; render(); }
   if (action === "open-unit") openUnit(button.dataset.unit, button.dataset.section || "hiwar");
   if (action === "change-section") {
-    sound.stop();
+    sound.stop(); games.resetKamus();
     activeSection = button.dataset.section; flashRevealed = false; quizSelections = {}; quizChecked = false; showReadingAnswer = false;
     istimaSelections = {}; istimaChecked = false; showIstimaTranscript = false; activeDialogue = 0; quizSet = 0; readingRevealed = {}; render();
   }
@@ -778,6 +784,7 @@ app.addEventListener("change", (event) => {
 });
 
 app.addEventListener("input", (event) => {
+  if (event.target.matches("[data-kamus-search]")) { games.onKamusInput(event.target.value, event.target.closest("[data-kamus-scope]")); return; }
   if (!event.target.matches("[data-vocab-filter]")) return;
   const q = event.target.value.trim().toLowerCase();
   document.querySelectorAll(".vocab-group").forEach((group) => {
