@@ -129,7 +129,7 @@ function renderNilai(ui, data, units) {
   const footer = withScore.length ? `<tfoot><tr><td><b>Rata-rata kelas</b></td>${units.map((u) => `<td class="center">${pctText(mean(students.map((s) => scoreSummary(s.results, u.id).avg).filter((x) => x != null)))}</td>`).join("")}<td class="center">${pctText(mean(withScore.map((s) => s.shown.latihan).filter((x) => x != null)))}</td><td class="center">${pctText(mean(withScore.map((s) => s.shown.istima).filter((x) => x != null)))}</td><td class="center"><b>${pctText(mean(withScore.map((s) => s.shown.avg)))}</b></td><td></td></tr></tfoot>` : "";
   return `<section class="panel"><div class="panel-heading"><div><h2>Nilai siswa</h2><p>Nilai = persentase skor terbaik tiap set latihan/Istima', lalu dirata-rata. Klik baris untuk melihat semua percobaan.</p></div><div class="filter-row">${classOptions(ui, data)}<select class="teacher-select" data-teacher-unit aria-label="Filter unit"><option value="all" ${ui.unitFilter === "all" ? "selected" : ""}>Semua unit</option>${units.map((u) => `<option value="${u.id}" ${ui.unitFilter === u.id ? "selected" : ""}>Unit ${u.number} · ${esc(u.title)}</option>`).join("")}</select></div></div>
   ${students.length ? `<div class="table-scroll"><table class="grammar-table teacher-table"><thead><tr><th>Nama</th>${units.map((u) => `<th class="center">U${u.number}</th>`).join("")}<th class="center">Latihan</th><th class="center">Istima'</th><th class="center">Nilai</th><th class="center">Percobaan</th></tr></thead><tbody>${rows}</tbody>${footer}</table></div>
-  <div class="export-row"><button class="btn btn-secondary" data-action="teacher-export" data-kind="rekap">⬇ Unduh rekap nilai (CSV)</button><button class="btn btn-secondary" data-action="teacher-export" data-kind="detail">⬇ Unduh detail percobaan (CSV)</button></div>` : `<p class="small-muted">Belum ada siswa pada pilihan ini.</p>`}</section>`;
+  <div class="export-row"><button class="btn btn-secondary" data-action="teacher-export" data-kind="xlsx">⬇ Unduh Excel (.xlsx) — rekap + detail</button><button class="btn btn-secondary" data-action="teacher-export" data-kind="rekap">CSV (cadangan)</button></div>` : `<p class="small-muted">Belum ada siswa pada pilihan ini.</p>`}</section>`;
 }
 
 export function renderTeacherDashboard(ui, data, units, materiHtml) {
@@ -144,16 +144,64 @@ export function renderTeacherDashboard(ui, data, units, materiHtml) {
 
 /* ------------------------------ CSV ------------------------------ */
 const csvCell = (v) => { const s = String(v ?? ""); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-export function buildCsv(kind, ui, data, units) {
+export function buildRows(kind, ui, data, units) {
   const students = buildStudents(data, ui.classId, units);
   const className = (id) => data.classes.find((c) => c.id === id)?.name || "";
   let rows;
   if (kind === "detail") {
     rows = [["Kelas", "Nama", "Unit", "Jenis", "Set", "Skor", "Total", "Persen", "Waktu"]];
-    for (const s of students) for (const r of s.results) rows.push([className(s.member.class_id), s.member.student_name, r.unit_title || r.unit_id, r.kind === "istima" ? "Istima'" : "Latihan", r.set_no ?? "", r.score, r.total, Math.round((r.score / r.total) * 100), r.created_at]);
+    for (const s of students) for (const r of s.results) rows.push([className(s.member.class_id), s.member.student_name, r.unit_title || r.unit_id, r.kind === "istima" ? "Istima'" : "Latihan", r.set_no ?? "", r.score, r.total, Math.round((r.score / r.total) * 100), new Date(r.created_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })]);
   } else {
     rows = [["Kelas", "Nama", "Progres %", ...units.map((u) => `Nilai Unit ${u.number}`), "Rata-rata Latihan", "Rata-rata Istima'", "Nilai Akhir", "XP"]];
     for (const s of students) rows.push([className(s.member.class_id), s.member.student_name, Math.round(s.pct), ...units.map((u) => { const a = scoreSummary(s.results, u.id).avg; return a == null ? "" : Math.round(a); }), s.score.latihan == null ? "" : Math.round(s.score.latihan), s.score.istima == null ? "" : Math.round(s.score.istima), s.score.avg == null ? "" : Math.round(s.score.avg), s.xp]);
   }
-  return "\ufeff" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+  return rows;
+}
+
+export function buildCsv(kind, ui, data, units) {
+  const rows = buildRows(kind, ui, data, units);
+  return "\ufeffsep=,\r\n" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+}
+
+let excelPromise;
+function loadExcelJS() {
+  if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  excelPromise ||= new Promise((resolve, reject) => {
+    const el = document.createElement("script");
+    el.src = "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";
+    el.onload = () => resolve(window.ExcelJS); el.onerror = () => { excelPromise = null; reject(new Error("Pustaka Excel gagal dimuat (periksa internet).")); };
+    document.head.appendChild(el);
+  });
+  return excelPromise;
+}
+
+// Buku kerja .xlsx rapi: sheet "Rekap Nilai" dan "Detail Percobaan", dengan header, filter, dan warna nilai.
+export async function buildXlsx(ui, data, units) {
+  const ExcelJS = await loadExcelJS();
+  const wb = new ExcelJS.Workbook(); wb.creator = "LMS Bahasa Arab Kelas VIII"; wb.created = new Date();
+  const border = { top: { style: "thin", color: { argb: "FFD0DDD5" } }, left: { style: "thin", color: { argb: "FFD0DDD5" } }, bottom: { style: "thin", color: { argb: "FFD0DDD5" } }, right: { style: "thin", color: { argb: "FFD0DDD5" } } };
+  const sheet = (name, rows, scoreCols, widths) => {
+    const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1, xSplit: 2 }] });
+    rows.forEach((r) => ws.addRow(r.map((v) => (v === "" ? null : v))));
+    ws.columns.forEach((c, i) => { c.width = widths[i] || 14; });
+    ws.getRow(1).height = 30;
+    ws.eachRow((row, n) => row.eachCell({ includeEmpty: true }, (cell, col) => {
+      cell.border = border; cell.alignment = { vertical: "middle", horizontal: col <= 2 || (n > 1 && typeof cell.value === "string") ? "left" : "center", wrapText: n === 1 };
+      if (n === 1) { cell.font = { bold: true, color: { argb: "FFFFFFFF" } }; cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF087B61" } }; }
+      else {
+        if (n % 2 === 0) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF4FAF6" } };
+        if (scoreCols.includes(col) && typeof cell.value === "number") {
+          const v = cell.value; cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: v >= 80 ? "FFD8F0E0" : v >= 60 ? "FFFFF2CC" : "FFFBD9D5" } };
+        }
+      }
+    }));
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: rows[0].length } };
+    return ws;
+  };
+  const rekap = buildRows("rekap", ui, data, units); const detail = buildRows("detail", ui, data, units);
+  const n = units.length;
+  sheet("Rekap Nilai", rekap, Array.from({ length: n + 3 }, (_, i) => 4 + i), [14, 24, 11, ...units.map(() => 12), 16, 16, 12, 9]);
+  sheet("Detail Percobaan", detail, [8], [14, 24, 22, 11, 7, 8, 8, 9, 20]);
+  const buffer = await wb.xlsx.writeBuffer();
+  return new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }

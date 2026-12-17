@@ -5,7 +5,7 @@ import { loadLocalState, saveLocalState, mergeRemoteState } from "./storage.js";
 import { cloudEnabled, getCloudProgress, saveCloudProgress, saveCloudQuiz } from "./api.js";
 import * as classroom from "./classroom.js";
 import * as games from "./games.js";
-import { renderTeacherDashboard, buildCsv } from "./teacher-dashboard.js";
+import { renderTeacherDashboard, buildCsv, buildXlsx } from "./teacher-dashboard.js";
 
 const app = document.querySelector("#app");
 window.LMS_SUPABASE = supabase; // koneksi siap; autentikasi dan sinkronisasi ditambahkan pada tahap berikutnya.
@@ -700,11 +700,14 @@ app.addEventListener("click", (event) => {
     classroom.removeStudent(button.dataset.id).then(() => { toast("Siswa dikeluarkan dari kelas."); return refreshTeacherData(); }).catch((error) => toast(error.message, "warning"));
   }
   if (action === "teacher-export" && teacherData) {
-    const csv = buildCsv(button.dataset.kind, teacherUi, teacherData, UNITS);
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    link.download = `nilai-bahasa-arab-${button.dataset.kind}-${dateKey()}.csv`;
-    document.body.appendChild(link); link.click(); link.remove();
+    const save = (blob, name) => { const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = name; document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 4000); };
+    const csvFallback = () => save(new Blob([buildCsv("rekap", teacherUi, teacherData, UNITS)], { type: "text/csv;charset=utf-8" }), `nilai-bahasa-arab-${dateKey()}.csv`);
+    if (button.dataset.kind === "xlsx") {
+      const label = button.textContent; button.disabled = true; button.textContent = "Menyiapkan Excel...";
+      buildXlsx(teacherUi, teacherData, UNITS).then((blob) => save(blob, `nilai-bahasa-arab-${dateKey()}.xlsx`))
+        .catch((error) => { toast(`${error.message} Mengunduh CSV sebagai gantinya.`, "error"); csvFallback(); })
+        .finally(() => { button.disabled = false; button.textContent = label; });
+    } else csvFallback();
   }
   if (action === "toggle-teacher-auth") { teacherAuthMode = teacherAuthMode === "login" ? "register" : "login"; teacherLoginError = ""; render(); }
   if (action === "open-unit") openUnit(button.dataset.unit, button.dataset.section || "hiwar");
