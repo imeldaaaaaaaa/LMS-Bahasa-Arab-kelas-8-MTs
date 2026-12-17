@@ -1,4 +1,4 @@
-const CACHE_NAME = "arab-kelas-viii-v6";
+const CACHE_NAME = "arab-kelas-viii-v7";
 const CORE_ASSETS = [
   "/",
   "/index.html",

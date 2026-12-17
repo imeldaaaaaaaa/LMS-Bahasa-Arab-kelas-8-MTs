@@ -20,3 +20,6 @@ Klik nama profil → isi nama, **Kode kelas** → Simpan Profil. Setelah itu pro
 - Login guru dan siswa tidak bisa bersamaan di satu browser (berbagi penyimpanan sesi). Gunakan jendela/profil browser berbeda.
 - Pendaftaran guru bersifat publik; batasi dengan mematikan "Allow new users to sign up" di Supabase setelah guru terdaftar.
 - Jangan pernah menaruh `service_role`/`sb_secret_...` di repo. Jalur Google Apps Script (`useCloudApi`) tetap nonaktif.
+
+## E. Halaman Masuk Siswa
+Menu **Masuk Siswa** (atau tombol "Masuk dengan kode kelas" di beranda) → isi nama + kode kelas. Setelah masuk, menu berubah jadi **Kelasku** dan ada tombol "Keluar dari kelas ini".

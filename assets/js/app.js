@@ -111,7 +111,7 @@ function header() {
   const teacherMode = Boolean(teacherSession?.userId);
   const nav = teacherMode
     ? [["guru", "Dashboard Guru", "♧"], ["materi", "Materi", "▤"]]
-    : [["home", "Beranda", "⌂"], ["dashboard", "Dashboard", "▦"], ["materi", "Materi", "▤"], ["latihan", "Latihan & Kuis", "✎"], ["progress", "Progres", "◔"], ["teacher-login", "Portal Guru", "♧"]];
+    : [["home", "Beranda", "⌂"], ["dashboard", "Dashboard", "▦"], ["materi", "Materi", "▤"], ["latihan", "Latihan & Kuis", "✎"], ["progress", "Progres", "◔"], ["student-login", state.profile?.classId ? "Kelasku" : "Masuk Siswa", "🎓"], ["teacher-login", "Portal Guru", "♧"]];
   return `
     <header class="site-header">
       <a class="brand" href="#beranda" data-action="navigate" data-view="${teacherMode ? "guru" : "home"}" aria-label="Beranda Bahasa Arab Kelas VIII">
@@ -122,7 +122,7 @@ function header() {
       </nav>
       ${teacherMode
         ? `<div class="teacher-account"><span class="teacher-avatar">👩‍🏫</span><span><b>Guru</b><small>${escapeHTML(teacherSession.email || "Akun pengajar")}</small></span><button class="btn btn-secondary teacher-logout" data-action="teacher-logout">Keluar</button></div>`
-        : `<button class="profile-chip" data-action="profile"><span class="avatar">${escapeHTML((state.profile?.name || "S").trim().slice(0,1).toUpperCase())}</span><span><b>${escapeHTML(state.profile?.name || "Siswa")}</b><small>Kelas ${escapeHTML(state.profile?.className || "VIII")}</small></span><span class="chevron">⌄</span></button>`}
+        : `<button class="profile-chip" data-action="profile"><span class="avatar">${escapeHTML((state.profile?.name || "S").trim().slice(0,1).toUpperCase())}</span><span><b>${escapeHTML(state.profile?.name || "Siswa")}</b><small>${state.profile?.classId ? escapeHTML(state.profile.joinedClassName || "Kelas") : `Kelas ${escapeHTML(state.profile?.className || "VIII")}`}</small></span><span class="chevron">⌄</span></button>`}
       <button class="mobile-menu" data-action="toggle-mobile-nav" aria-label="Buka menu">☰</button>
     </header>
     <div class="mobile-nav" id="mobile-nav">${nav.map(([id,label]) => `<button data-action="navigate" data-view="${id}">${label}</button>`).join("")}${teacherMode ? `<button data-action="teacher-logout">Keluar dari akun guru</button>` : ""}</div>
@@ -152,7 +152,7 @@ function renderHome() {
         <span class="eyebrow"><span class="eyebrow-dot"></span> RUANG BELAJAR BAHASA ARAB · KELAS VIII</span>
         <h1>Belajar Bahasa Arab<br><em>Jadi Lebih Menyenangkan</em></h1>
         <p>Jelajahi dialog, kosakata, tata bahasa, bacaan, dan latihan interaktif berdasarkan buku Bahasa Arab MTs Kelas VIII.</p>
-        <div class="hero-actions"><button class="btn btn-primary" data-action="navigate" data-view="dashboard">▶ Mulai Belajar</button><button class="btn btn-secondary" data-action="navigate" data-view="materi">Jelajahi Materi <span>↗</span></button></div>
+        <div class="hero-actions"><button class="btn btn-primary" data-action="navigate" data-view="dashboard">▶ Mulai Belajar</button><button class="btn btn-secondary" data-action="navigate" data-view="materi">Jelajahi Materi <span>↗</span></button>${state.profile?.classId ? "" : `<button class="btn btn-secondary" data-action="navigate" data-view="student-login">🎓 Masuk dengan kode kelas</button>`}</div>
         <div class="hero-note"><span>✓</span> Belajar bertahap · Latihan mandiri · Progres tersimpan</div>
       </div>
       <div class="hero-visual">
@@ -398,6 +398,34 @@ function renderProgress() {
   </main>`;
 }
 
+let studentLoginError = "", studentLoginName = "";
+function renderStudentLogin() {
+  const p = state.profile;
+  if (p?.classId) {
+    return `<main class="page auth-page"><section class="auth-card">
+      <div class="auth-mark">🎓</div><span class="eyebrow">KELASKU</span>
+      <h1>Halo, ${escapeHTML(p.joinedName || p.name)}!</h1>
+      <p>Kamu terhubung ke kelas <b>${escapeHTML(p.joinedClassName || "")}</b> (kode <b>${escapeHTML(p.classCode || "")}</b>). Progres dan nilai latihanmu otomatis terlihat oleh gurumu.</p>
+      <button class="btn btn-primary full-width" data-action="navigate" data-view="dashboard">Lanjut belajar ↗</button>
+      <button class="text-link auth-back" data-action="student-leave">Keluar dari kelas ini</button>
+      <div class="auth-footnote"><span>ℹ️</span><small>Jika keluar, progres di perangkat tetap ada, tetapi tidak lagi dikirim ke guru. Masuk lagi dengan kode yang sama akan tercatat sebagai entri baru.</small></div>
+    </section></main>`;
+  }
+  return `<main class="page auth-page"><section class="auth-card">
+    <div class="auth-mark">🎓</div><span class="eyebrow">AREA SISWA</span>
+    <h1>Masuk Kelas</h1>
+    <p>Masukkan namamu dan <b>kode kelas</b> dari gurumu. Tidak perlu email atau kata sandi.</p>
+    ${studentLoginError ? `<div class="auth-error">${escapeHTML(studentLoginError)}</div>` : ""}
+    <form data-form="student-login">
+      <label class="field-label" for="sl-name">Nama</label><input id="sl-name" name="name" type="text" maxlength="40" required autocomplete="name" value="${escapeHTML(studentLoginName || (p?.name && p.name !== "Sahabat Madrasah" ? p.name : ""))}" placeholder="Nama lengkap / panggilan"/>
+      <label class="field-label" for="sl-code">Kode kelas</label><input id="sl-code" name="classCode" type="text" maxlength="8" required autocomplete="off" style="text-transform:uppercase;letter-spacing:.12em" placeholder="Contoh: K7M2QX"/>
+      <button class="btn btn-primary full-width" type="submit">Masuk ke Kelas ↗</button>
+    </form>
+    <button class="text-link auth-back" data-action="navigate" data-view="dashboard">Belajar mandiri tanpa kelas →</button>
+    <div class="auth-footnote"><span>🔒</span><small>Gunakan nama yang sama setiap kali agar gurumu mudah mengenalimu. Identitasmu tersimpan di browser perangkat ini.</small></div>
+  </section></main>`;
+}
+
 function renderTeacherLogin() {
   const isRegister = teacherAuthMode === "register";
   return `<main class="page auth-page"><section class="auth-card">
@@ -460,6 +488,7 @@ function render() {
     latihan: renderQuizzes,
     progress: renderProgress,
     "teacher-login": renderTeacherLogin,
+    "student-login": renderStudentLogin,
     guru: renderTeacher
   };
   const content = (pages[view] || renderHome)();
@@ -678,6 +707,14 @@ app.addEventListener("click", (event) => {
     activeSection = button.dataset.section; flashRevealed = false; quizSelections = {}; quizChecked = false; showReadingAnswer = false;
     istimaSelections = {}; istimaChecked = false; showIstimaTranscript = false; activeDialogue = 0; quizSet = 0; readingRevealed = {}; render();
   }
+  if (action === "student-leave") {
+    if (confirm("Keluar dari kelas ini?")) {
+      classroom.leaveClass().finally(() => {
+        const { userId, classId, classCode, joinedClassName, joinedName, ...rest } = state.profile || {};
+        state.profile = rest; studentLoginError = ""; persist({ sync: false }); toast("Kamu sudah keluar dari kelas."); render();
+      });
+    }
+  }
   if (action === "profile") showProfile();
   if (action === "close-profile") {
     if (event.target.classList.contains("modal-backdrop") || button.classList.contains("modal-close")) { document.body.classList.remove("profile-open"); render(); }
@@ -762,6 +799,20 @@ app.addEventListener("submit", (event) => {
     if (!name) return;
     classroom.createClass(name).then((created) => { teacherUi.classId = created.id; teacherUi.message = ""; toast(`Kelas ${created.name} dibuat. Kode: ${created.join_code}`); return refreshTeacherData(); })
       .catch((error) => { teacherUi.message = error.message; render(); });
+    return;
+  }
+  if (event.target.matches('[data-form="student-login"]')) {
+    event.preventDefault();
+    const form = event.target;
+    const name = form.elements.name.value.trim();
+    const code = form.elements.classCode.value.trim().toUpperCase();
+    if (!name || !code) return;
+    const button = form.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = "Menghubungkan...";
+    classroom.joinClass(code, name).then((info) => {
+      state.profile = { ...(state.profile || {}), name, className: info.joinedClassName, studentId: state.profile?.studentId || `siswa-${Date.now()}`, ...info, joinedName: name };
+      studentLoginError = ""; persist(); classroom.pushProgress(state).catch(() => {});
+      toast(`Berhasil masuk kelas ${info.joinedClassName}.`); navigate("dashboard");
+    }).catch((error) => { studentLoginError = error.message; studentLoginName = name; render(); });
     return;
   }
   if (event.target.matches('[data-form="profile"]')) {

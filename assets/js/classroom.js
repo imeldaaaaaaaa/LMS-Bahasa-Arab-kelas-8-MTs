@@ -33,6 +33,13 @@ export async function joinClass(code, name) {
   }
 }
 
+export async function leaveClass() {
+  try {
+    const s = await session();
+    if (s?.user?.is_anonymous) await supabase.auth.signOut();
+  } catch { /* abaikan */ }
+}
+
 async function ownSession(profile) {
   if (!profile?.userId || !profile?.classId) return null;
   const s = await session();
