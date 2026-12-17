@@ -1,10 +1,11 @@
-const CACHE_NAME = "arab-kelas-viii-v8";
+const CACHE_NAME = "arab-kelas-viii-v9";
 const CORE_ASSETS = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
   "/assets/logo.svg",
   "/assets/css/style.css",
+  "/assets/css/theme3d.css",
   "/assets/js/config.js",
   "/assets/js/data.js",
   "/assets/js/storage.js",
@@ -14,6 +15,7 @@ const CORE_ASSETS = [
   "/assets/js/audio.js",
   "/assets/js/classroom.js",
   "/assets/js/games.js",
+  "/assets/js/art.js",
   "/assets/js/teacher-dashboard.js",
   "/assets/js/supabase-client.js",
   "/assets/js/units/hobi.js",
@@ -38,7 +40,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
   // Audio memakai Range request (Safari); biarkan jaringan/browser yang menangani.
-  if (event.request.headers.has("range") || url.pathname.startsWith("/audio/clips/")) return;
+  if (event.request.headers.has("range") || url.pathname.startsWith("/audio/clips/") || url.pathname.startsWith("/assets/img/")) return;
   event.respondWith(caches.match(event.request).then((cached) => {
     if (cached) return cached;
     return fetch(event.request).then((response) => {

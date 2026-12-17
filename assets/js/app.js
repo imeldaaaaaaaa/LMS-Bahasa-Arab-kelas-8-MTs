@@ -5,6 +5,7 @@ import { loadLocalState, saveLocalState, mergeRemoteState } from "./storage.js";
 import { cloudEnabled, getCloudProgress, saveCloudProgress, saveCloudQuiz } from "./api.js";
 import * as classroom from "./classroom.js";
 import * as games from "./games.js";
+import { art, initArt } from "./art.js";
 import { renderTeacherDashboard, buildCsv, buildXlsx } from "./teacher-dashboard.js";
 
 const app = document.querySelector("#app");
@@ -42,6 +43,7 @@ if (teacherSession?.userId) view = "guru";
 const CORE_SECTIONS = ["hiwar", "istima", "mufradat", "tarkib", "qiraah", "latihan"];
 const unitById = (id) => UNITS.find((unit) => unit.id === id) || UNITS[0];
 const escapeHTML = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+initArt();
 games.initGames({ esc: escapeHTML, sound, getState: () => state, persist: () => persist(), render: () => render() });
 const sectionDone = (unitId, sectionId) => (state.completedSections[unitId] || []).includes(sectionId);
 const completedCount = (unitId) => (state.completedSections[unitId] || []).filter((id) => CORE_SECTIONS.includes(id)).length;
@@ -137,8 +139,8 @@ function footer() {
 
 function unitCard(unit, compact = false) {
   const percent = unitPercent(unit.id);
-  return `<article class="unit-card ${unit.color} ${compact ? "compact" : ""}">
-    <div class="unit-card-top"><span class="unit-number">UNIT ${unit.number}</span><span class="unit-icon">${unit.icon}</span></div>
+  return `<article class="unit-card tilt ${unit.color} ${compact ? "compact" : ""}">
+    <div class="unit-card-top"><span class="unit-number">UNIT ${unit.number}</span><span class="unit-icon">${art("unit-" + unit.id, unit.icon, "unit-art")}</span></div>
     <div class="unit-arabic" lang="ar" dir="rtl">${unit.arabic}</div>
     <h3>${unit.title}</h3>
     <p>${escapeHTML(unit.intro.slice(0, compact ? 76 : 112))}${unit.intro.length > (compact ? 76 : 112) ? "…" : ""}</p>
@@ -158,12 +160,13 @@ function renderHome() {
         <div class="hero-note"><span>✓</span> Belajar bertahap · Latihan mandiri · Progres tersimpan</div>
       </div>
       <div class="hero-visual">
-        <div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div>
-        <div class="hero-student student-boy"><div class="student-head">👦🏻</div><span>أَهْلًا وَسَهْلًا</span></div>
-        <div class="hero-student student-girl"><div class="student-head">👧🏻</div><span>هَيَّا نَتَعَلَّمُ</span></div>
-        <div class="hero-book"><span>📗</span><div><b>اللُّغَةُ الْعَرَبِيَّةُ</b><small>Buku Bahasa Arab · VIII</small></div></div>
+        <div class="hero-glow"></div>
+        <span class="float-letter fl1" lang="ar">ب</span><span class="float-letter fl2" lang="ar">ع</span><span class="float-letter fl3" lang="ar">ت</span><span class="float-letter fl4" lang="ar">أ</span>
+        <div class="speech-bubble" lang="ar" dir="rtl">أَهْلًا وَسَهْلًا</div>
+        ${art("hero-boy", `<div class="char-fallback boy"><span>👦🏻</span><small lang="ar" dir="rtl">هَيَّا نَتَعَلَّمُ</small></div>`, "hero-char hero-boy")}
+        ${art("hero-girl", `<div class="char-fallback girl"><span>👧🏻</span><small lang="ar" dir="rtl">أَهْلًا</small></div>`, "hero-char hero-girl")}
+        <div class="hero-book tilt"><span>📗</span><div><b>اللُّغَةُ الْعَرَبِيَّةُ</b><small>Buku Bahasa Arab · VIII</small></div></div>
         <div class="floating-note note-one">💬 Hiwar</div><div class="floating-note note-two">⭐ +10 XP</div>
-        <div class="mosque-silhouette"><span>☾</span>⌂⌂⌂⌂⌂</div>
       </div>
     </section>
 
@@ -175,7 +178,7 @@ function renderHome() {
     <section class="section-block component-section">
       <div class="section-heading"><div><span class="eyebrow">ALUR BELAJAR</span><h2>Komponen Pembelajaran</h2><p>Belajar dengan alur yang terstruktur dan saling terhubung.</p></div></div>
       <div class="component-grid">
-        ${SECTION_LABELS.map((section) => `<div class="component-tile"><span>${section.icon}</span><div><b>${section.label} <small lang="ar" dir="rtl">${section.arabic}</small></b><p>${section.sub}</p></div></div>`).join("")}
+        ${SECTION_LABELS.map((section) => `<div class="component-tile tilt"><span>${section.icon}</span><div><b>${section.label} <small lang="ar" dir="rtl">${section.arabic}</small></b><p>${section.sub}</p></div></div>`).join("")}
       </div>
     </section>
 
@@ -190,10 +193,10 @@ function renderHome() {
     <section class="section-block activity-section">
       <div class="section-heading"><div><span class="eyebrow">BELAJAR SAMBIL BERMAIN</span><h2>Aktivitas Interaktif</h2><p>Latih keterampilan bahasa Arab dengan cara yang lebih aktif.</p></div></div>
       <div class="activity-grid">
-        <button class="activity-card" data-action="open-unit" data-unit="hobi" data-section="mufradat"><span class="activity-art green-art">🃏</span><b>Flashcard Kosakata</b><small>Hafalkan mufradat dengan kartu interaktif.</small><em>Coba sekarang ↗</em></button>
-        <button class="activity-card" data-action="open-unit" data-unit="olahraga" data-section="istima"><span class="activity-art blue-art">🎧</span><b>Istima' · Latihan Menyimak</b><small>Dengarkan dialog bahasa Arab, lalu jawab pertanyaan pemahaman.</small><em>Coba sekarang ↗</em></button>
-        <button class="activity-card" data-action="open-unit" data-unit="profesi" data-section="latihan"><span class="activity-art purple-art">🧩</span><b>Latihan Pemahaman</b><small>Uji pemahaman materi dengan soal pilihan ganda.</small><em>Coba sekarang ↗</em></button>
-        <button class="activity-card" data-action="open-unit" data-unit="kesehatan" data-section="tarkib"><span class="activity-art gold-art">✍️</span><b>Kenali Pola Kalimat</b><small>Pelajari contoh dan aturan tata bahasa.</small><em>Coba sekarang ↗</em></button>
+        <button class="activity-card tilt" data-action="open-unit" data-unit="hobi" data-section="mufradat"><span class="activity-art green-art">🃏</span><b>Flashcard Kosakata</b><small>Hafalkan mufradat dengan kartu interaktif.</small><em>Coba sekarang ↗</em></button>
+        <button class="activity-card tilt" data-action="open-unit" data-unit="olahraga" data-section="istima"><span class="activity-art blue-art">🎧</span><b>Istima' · Latihan Menyimak</b><small>Dengarkan dialog bahasa Arab, lalu jawab pertanyaan pemahaman.</small><em>Coba sekarang ↗</em></button>
+        <button class="activity-card tilt" data-action="open-unit" data-unit="profesi" data-section="latihan"><span class="activity-art purple-art">🧩</span><b>Latihan Pemahaman</b><small>Uji pemahaman materi dengan soal pilihan ganda.</small><em>Coba sekarang ↗</em></button>
+        <button class="activity-card tilt" data-action="open-unit" data-unit="kesehatan" data-section="tarkib"><span class="activity-art gold-art">✍️</span><b>Kenali Pola Kalimat</b><small>Pelajari contoh dan aturan tata bahasa.</small><em>Coba sekarang ↗</em></button>
       </div>
     </section>
     <section class="teacher-student-band"><div><span>👩‍🏫</span><b>Untuk Guru</b><p>Gunakan materi, dialog, dan latihan sebagai pendamping pembelajaran di kelas.</p></div><div><span>🎓</span><b>Untuk Siswa</b><p>Belajar mandiri, kerjakan latihan, dan pantau perkembanganmu.</p></div></section>
@@ -205,6 +208,14 @@ function renderDashboard() {
   const recent = [...state.quizResults].slice(-3).reverse();
   return `<main class="page">
     <section class="page-title-row"><div><span class="eyebrow">DASHBOARD SISWA</span><h1>Assalamu'alaikum, ${escapeHTML(state.profile?.name || "Sahabat Madrasah")}! 👋</h1><p>Siap melanjutkan perjalanan belajar Bahasa Arab hari ini?</p></div><button class="btn btn-secondary" data-action="profile">Ubah Profil</button></section>
+    ${(() => {
+      const level = Math.floor(state.xp / 100) + 1, into = state.xp % 100, wod = games.wordOfDay(), done = games.dailyDone();
+      return `<section class="dash-top">
+      <div class="level-card tilt"><div class="level-avatar">🧑‍🎓</div><div class="level-info"><small>Levelmu</small><strong>Level ${level}</strong>${progressBar(into)}<em>${into}/100 XP menuju Level ${level + 1}</em></div></div>
+      <div class="daily-card tilt">${art("daily-trophy", "🏆", "daily-art")}<div><small>TANTANGAN HARI INI</small><b>Tebak 5 kata dari audio</b><p>Selesaikan sekali sehari untuk bonus +50 XP.</p><button class="btn btn-gold" data-action="daily-start">${done ? "✓ Selesai hari ini · Main lagi" : "▶ Mulai Tantangan"}</button></div></div>
+      <div class="wod-card tilt"><small>KATA HARI INI · MINI PLAYER</small><div class="wod-word arabic" lang="ar" dir="rtl">${escapeHTML(wod.ar)}</div><span>${escapeHTML(wod.id)}</span><div class="wod-controls"><button class="wod-play" data-action="speak" data-text="${escapeHTML(wod.ar)}" aria-label="Putar">▶</button><button class="wod-rate" data-action="rate-cycle" title="Kecepatan suara">${wodRate}x</button></div></div>
+    </section>`;
+    })()}
     <section class="stats-grid">
       <div class="stat-card"><span class="stat-icon green">⚡</span><div><small>Total XP</small><strong>${state.xp.toLocaleString("id-ID")}</strong><em>Poin belajar</em></div></div>
       <div class="stat-card"><span class="stat-icon orange">🔥</span><div><small>Streak belajar</small><strong>${state.streakDays} hari</strong><em>Hari belajar beruntun</em></div></div>
@@ -298,7 +309,7 @@ function renderMufradat(unit) {
   return `<div class="lesson-grid"><section class="panel lesson-main"><div class="panel-heading"><div><span class="eyebrow">بِنَاءُ الْمَفْرَدَاتِ</span><h2>Mufradat · Kosakata</h2><p>Kenali kata, baca artinya, dan dengarkan pengucapannya.</p></div><span class="subtle-pill">${all.length} kosakata</span></div>
     <div class="flashcard-area"><button class="flashcard ${flashRevealed ? "revealed" : ""}" data-action="flash-reveal"><small>KARTU KOSAKATA · ${flashIndex + 1}/${all.length} · ${escapeHTML(word.group)}</small><strong class="arabic" lang="ar" dir="rtl">${escapeHTML(word.ar)}</strong><span>${flashRevealed ? escapeHTML(word.id) : "Ketuk kartu untuk melihat arti"}</span>${flashRevealed && word.ex ? `<span class="flash-ex"><b class="arabic" lang="ar" dir="rtl">${escapeHTML(word.ex.ar)}</b><br>${escapeHTML(word.ex.id)}</span>` : ""}<em>${flashRevealed ? "Arti ditampilkan" : "Buka kartu ↻"}</em></button><div class="flash-controls"><button class="btn btn-secondary" data-action="flash-prev">← Sebelumnya</button><button class="btn btn-secondary" data-action="speak" data-text="${escapeHTML(word.ar)}">🔊 Dengarkan</button><button class="btn btn-primary" data-action="flash-next">Berikutnya →</button></div></div>
     <div class="vocab-search"><input type="search" data-vocab-filter placeholder="Cari kosakata (Arab atau arti)..." aria-label="Cari kosakata"/></div>
-    ${unit.d.mufradat.map((g) => `<div class="vocab-table-wrap vocab-group"><h3>${escapeHTML(g.title)} <small>${g.items.length} kata</small></h3>${g.note ? `<p class="group-note">${escapeHTML(g.note)}</p>` : ""}<table class="vocab-table"><thead><tr><th>Bahasa Arab</th><th>Arti</th><th>Contoh kalimat</th><th></th></tr></thead><tbody>${g.items.map((it) => `<tr><td class="arabic" lang="ar" dir="rtl">${escapeHTML(it.ar)}</td><td>${escapeHTML(it.id)}</td><td class="vocab-ex">${it.ex ? `<span class="arabic" lang="ar" dir="rtl">${escapeHTML(it.ex.ar)}</span><small>${escapeHTML(it.ex.id)}</small>` : ""}</td><td class="audio-cell">${audioBtn(it.ar)}${it.ex ? audioBtn(it.ex.ar, 'title="Putar kalimat contoh"').replace("🔊", "▶") : ""}</td></tr>`).join("")}</tbody></table></div>`).join("")}
+    ${unit.d.mufradat.map((g) => `<div class="vocab-group"><h3 class="vocab-group-title">${escapeHTML(g.title)} <small>${g.items.length} kata</small></h3>${g.note ? `<p class="group-note">${escapeHTML(g.note)}</p>` : ""}<div class="vocab-cards">${g.items.map((it, i) => { const learned = Boolean(state.learned?.[it.ar]); return `<article class="vocab-card c${i % 4} ${learned ? "learned" : ""}"><b class="vc-ar arabic" lang="ar" dir="rtl">${escapeHTML(it.ar)}</b><span class="vc-id">${escapeHTML(it.id)}</span><button class="vc-audio" data-action="speak" data-text="${escapeHTML(it.ar)}">🔊 Dengar Audio</button>${it.ex ? `<details class="vc-ex"><summary>Contoh kalimat</summary><span class="arabic" lang="ar" dir="rtl">${escapeHTML(it.ex.ar)}</span>${audioBtn(it.ex.ar, 'title="Putar kalimat contoh"').replace("🔊", "▶")}<small>${escapeHTML(it.ex.id)}</small></details>` : ""}<button class="vc-learn" data-action="learn-word" data-word="${escapeHTML(it.ar)}">${learned ? "✓ Selesai dipelajari" : "○ Belum dipelajari"}</button></article>`; }).join("")}</div></div>`).join("")}
     <button class="btn btn-primary" data-action="complete-section" data-unit="${unit.id}" data-section="mufradat">${sectionDone(unit.id, "mufradat") ? "✓ Bagian sudah selesai" : "Tandai Mufradat selesai +10 XP"}</button>
     </section><aside class="panel side-note"><span class="side-note-icon">🧠</span><h3>Tips menghafal</h3><p>Ucapkan kata Arab tiga kali, tutup artinya, lalu coba ingat kembali maknanya.</p><div class="mini-count"><strong>${all.length}</strong><small>kata untuk dipelajari</small></div><small>🔊 memutar kata, ▶ memutar kalimat contoh.</small></aside></div>`;
 }
@@ -369,7 +380,7 @@ function renderUnit() {
   const pct = unitPercent(unit.id);
   return `<main class="page unit-page">
     <button class="back-link" data-action="navigate" data-view="materi">← Kembali ke semua unit</button>
-    <section class="unit-hero ${unit.color}"><div><span class="eyebrow">UNIT ${unit.number} · HALAMAN ${unit.pages}</span><h1>${escapeHTML(unit.title)} <span lang="ar" dir="rtl">${unit.arabic}</span></h1><p>${escapeHTML(unit.intro)}</p><div class="unit-value">✦ Nilai pembelajaran: ${escapeHTML(unit.value)}</div></div><div class="unit-hero-icon">${unit.icon}</div></section>
+    <section class="unit-hero ${unit.color}"><div><span class="eyebrow">UNIT ${unit.number} · HALAMAN ${unit.pages}</span><h1>${escapeHTML(unit.title)} <span lang="ar" dir="rtl">${unit.arabic}</span></h1><p>${escapeHTML(unit.intro)}</p><div class="unit-value">✦ Nilai pembelajaran: ${escapeHTML(unit.value)}</div></div><div class="unit-hero-icon">${art("unit-" + unit.id, unit.icon, "unit-hero-art")}</div></section>
     <div class="unit-progress-overview"><div><b>Progres Unit</b><small>${completedCount(unit.id)} dari 6 bagian inti selesai</small></div><strong>${pct}%</strong>${progressBar(pct)}</div>
     <nav class="lesson-tabs" aria-label="Bagian pembelajaran">${SECTION_LABELS.map((s) => `<button class="lesson-tab ${activeSection === s.id ? "active" : ""} ${sectionDone(unit.id, s.id) ? "done" : ""}" data-action="change-section" data-section="${s.id}"><span>${s.icon}</span><b>${s.label}</b><small lang="ar" dir="rtl">${s.arabic}</small>${sectionDone(unit.id, s.id) ? "<i>✓</i>" : ""}</button>`).join("")}</nav>
     <div class="active-section-title"><div><span>${section.icon}</span><div><h2>${section.label}</h2><small>${section.sub} · Unit ${unit.number}</small></div></div><span class="page-reference">Rujukan buku: hlm. ${unit.pages}</span></div>
@@ -400,6 +411,7 @@ function renderProgress() {
   </main>`;
 }
 
+let wodRate = 1;
 let studentLoginError = "", studentLoginName = "";
 function renderStudentLogin() {
   const p = state.profile;
@@ -724,6 +736,9 @@ app.addEventListener("click", (event) => {
       });
     }
   }
+  if (action === "learn-word") { state.learned = state.learned || {}; const w = button.dataset.word; if (state.learned[w]) delete state.learned[w]; else { state.learned[w] = 1; state.xp += 1; } persist(); render(); }
+  if (action === "daily-start") { navigate("game"); games.startGame("daily"); }
+  if (action === "rate-cycle") { const rates = [0.75, 1, 1.25]; wodRate = rates[(rates.indexOf(wodRate) + 1) % rates.length]; sound.setRate(wodRate); render(); }
   if (action === "profile") showProfile();
   if (action === "close-profile") {
     if (event.target.classList.contains("modal-backdrop") || button.classList.contains("modal-close")) { document.body.classList.remove("profile-open"); render(); }
@@ -792,7 +807,7 @@ app.addEventListener("input", (event) => {
   const q = event.target.value.trim().toLowerCase();
   document.querySelectorAll(".vocab-group").forEach((group) => {
     let shown = 0;
-    group.querySelectorAll("tbody tr").forEach((row) => { const hit = !q || row.textContent.toLowerCase().includes(q); row.style.display = hit ? "" : "none"; if (hit) shown++; });
+    group.querySelectorAll(".vocab-card").forEach((row) => { const hit = !q || row.textContent.toLowerCase().includes(q); row.style.display = hit ? "" : "none"; if (hit) shown++; });
     group.style.display = shown ? "" : "none";
   });
 });

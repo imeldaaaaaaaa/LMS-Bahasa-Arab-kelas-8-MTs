@@ -1,5 +1,6 @@
 // Kamus mini dan mini game (Susun Kata, Pasangan Memori, Dengar & Tebak, Kilat 60 Detik).
 import { UNITS } from "./content.js";
+import { art } from "./art.js";
 
 let ctx = null;
 export function initGames(context) { ctx = context; }
@@ -102,7 +103,7 @@ const GAMES = [
 export function renderGamePage() {
   if (!gameId) return renderHub();
   const body = { susun: susunView, memori: memoriView, dengar: dengarView, kilat: kilatView }[gameId]();
-  const meta = GAMES.find((g) => g.id === gameId);
+  const meta = G?.daily ? { icon: "🏆", title: "Tantangan Hari Ini" } : GAMES.find((g) => g.id === gameId);
   return `<main class="page game-page"><button class="back-link" data-action="game-back">← Semua game</button><section class="page-title-row"><div><span class="eyebrow">MINI GAME</span><h1>${meta.icon} ${meta.title}</h1></div></section>${body}</main>`;
 }
 
@@ -110,10 +111,14 @@ function renderHub() {
   const st = ctx.getState(); const rec = st.games || {};
   return `<main class="page game-page"><section class="page-title-row"><div><span class="eyebrow">MINI GAME</span><h1>Belajar Sambil Bermain</h1><p>Mainkan untuk menguatkan kosakata dan kalimat. Setiap permainan memberi XP.</p></div><div class="book-year">🎮 <span>Pilih materi<br><b>${gScope === "all" ? "Semua unit" : "Unit " + UNITS.find((u) => u.id === gScope).number}</b></span></div></section>
   <section class="panel"><h3 class="mini-title">Materi yang dimainkan</h3><div class="chip-row">${[["all", "Semua unit"], ...UNITS.map((u) => [u.id, `${u.icon} Unit ${u.number} · ${u.title}`])].map(([id, l]) => `<button class="kw-chip ${gScope === id ? "chip-on" : ""}" data-action="game-scope" data-unit="${id}">${esc(l)}</button>`).join("")}</div></section>
-  <div class="game-grid">${GAMES.map((g) => { const r = rec[g.id]; return `<article class="panel game-card"><div class="game-icon">${g.icon}</div><h2>${g.title}</h2><p>${g.desc}</p><small class="game-best">${r ? `Skor terbaik: <b>${r.best}</b> · dimainkan ${r.plays}×` : "Belum pernah dimainkan"}</small><button class="btn btn-primary" data-action="game-start" data-game="${g.id}">Main sekarang ▶</button></article>`; }).join("")}</div></main>`;
+  <div class="game-grid">${GAMES.map((g) => { const r = rec[g.id]; return `<article class="panel game-card tilt g-${g.id}"><div class="game-icon">${art("game-" + g.id, g.icon, "game-art")}</div><h2>${g.title}</h2><p>${g.desc}</p><small class="game-best">${r ? `Skor terbaik: <b>${r.best}</b> · dimainkan ${r.plays}×` : "Belum pernah dimainkan"}</small><button class="btn btn-primary" data-action="game-start" data-game="${g.id}">Main sekarang ▶</button></article>`; }).join("")}</div></main>`;
 }
 
-export function startGame(id) { stopGames(); gameId = id; G = null; ({ susun: initSusun, memori: initMemoriMenu, dengar: initDengar, kilat: initKilat }[id])(); ctx.render(); }
+export function startGame(id) { stopGames(); const daily = id === "daily"; gameId = daily ? "dengar" : id; G = null; ({ susun: initSusun, memori: initMemoriMenu, dengar: () => initDengar(daily), kilat: initKilat }[gameId])(); ctx.render(); }
+export const dailyDone = () => ctx.getState().games?.daily?.date === todayKey();
+const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+function seeded(seed) { let a = [...seed].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7); return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+export function wordOfDay() { const all = vocabPool("all"); const r = seeded("wod" + todayKey())(); return all[Math.floor(r * all.length)]; }
 export function setScope(id) { gScope = id; ctx.render(); }
 
 const resultCard = (score, max, st, extra, xp) => `<section class="panel game-result"><div class="game-trophy">${st === 3 ? "🏆" : st === 2 ? "🎉" : "👍"}</div><h2>Selesai!</h2><div class="game-stars">${stars(st)}</div><p class="game-score"><b>${score}</b> / ${max} poin</p>${extra ? `<p>${extra}</p>` : ""}<p class="game-xp">+${xp} XP</p><div class="game-actions"><button class="btn btn-primary" data-action="game-start" data-game="${gameId}">Main lagi ↻</button><button class="btn btn-secondary" data-action="game-back">Pilih game lain</button></div></section>`;
@@ -182,17 +187,19 @@ function options(word, pool) {
   for (const v of others) { if (!seen.has(v.id)) { seen.add(v.id); wrong.push(v); } if (wrong.length === 3) break; }
   return shuffle([word, ...wrong]);
 }
-function initDengar() {
-  const pool = vocabPool(gScope); const qs = shuffle(pool).slice(0, 10).map((w) => ({ w, opts: options(w, pool) }));
-  G = { qs, idx: 0, score: 0, chosen: null, ok: 0, status: "play" };
+function initDengar(daily = false) {
+  const pool = vocabPool(daily ? "all" : gScope);
+  let order = shuffle(pool); if (daily) { const r = seeded("daily" + todayKey()); order = [...pool].map((v) => [r(), v]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); }
+  const qs = order.slice(0, daily ? 5 : 10).map((w) => ({ w, opts: options(w, pool) }));
+  G = { qs, idx: 0, score: 0, chosen: null, ok: 0, status: "play", daily };
   setTimeout(() => sound().play(qs[0].w.ar), 50);
 }
 function dengarView() {
-  if (G.status === "done") return resultCard(G.score, 100, starsFor(G.score / 100), `${G.ok} dari 10 jawaban benar.`, G.xp);
+  if (G.status === "done") return resultCard(G.score, G.qs.length * 10, starsFor(G.score / (G.qs.length * 10)), `${G.ok} dari ${G.qs.length} jawaban benar.${G.daily ? (G.bonus ? " 🎁 Bonus tantangan harian +50 XP!" : " Tantangan hari ini sudah pernah kamu selesaikan.") : ""}`, G.xp);
   const q = G.qs[G.idx]; const answered = G.chosen !== null;
-  return `<section class="panel game-board"><p class="game-prompt">Soal ${G.idx + 1} dari 10</p><div class="listen-box"><button class="big-audio" data-action="speak" data-text="${esc(q.w.ar)}" aria-label="Putar ulang">🔊</button><small>Ketuk untuk mendengar lagi</small>${answered ? `<b class="arabic listen-ar" lang="ar" dir="rtl">${esc(q.w.ar)}</b>` : ""}</div>
+  return `<section class="panel game-board"><p class="game-prompt">Soal ${G.idx + 1} dari ${G.qs.length}</p><div class="listen-box"><button class="big-audio" data-action="speak" data-text="${esc(q.w.ar)}" aria-label="Putar ulang">🔊</button><small>Ketuk untuk mendengar lagi</small>${answered ? `<b class="arabic listen-ar" lang="ar" dir="rtl">${esc(q.w.ar)}</b>` : ""}</div>
   <div class="option-grid">${q.opts.map((o, i) => `<button class="option-btn ${answered ? (o.id === q.w.id ? "correct" : i === G.chosen ? "wrong" : "") : ""}" data-action="dengar-pick" data-i="${i}" ${answered ? "disabled" : ""}>${esc(o.id)}</button>`).join("")}</div>
-  ${answered ? `<div class="game-actions"><button class="btn btn-primary" data-action="dengar-next">${G.idx === 9 ? "Lihat hasil" : "Soal berikutnya →"}</button></div>` : ""}<p class="game-score-line">Skor: <b>${G.score}</b></p></section>`;
+  ${answered ? `<div class="game-actions"><button class="btn btn-primary" data-action="dengar-next">${G.idx === G.qs.length - 1 ? "Lihat hasil" : "Soal berikutnya →"}</button></div>` : ""}<p class="game-score-line">Skor: <b>${G.score}</b></p></section>`;
 }
 
 /* ------------------------------- Kilat 60 detik ------------------------------- */
@@ -257,7 +264,11 @@ export function handleGameAction(action, button) {
       if (q.opts[G.chosen].id === q.w.id) { G.score += 10; G.ok++; } sound().play(q.w.ar); return ctx.render();
     }
     case "dengar-next":
-      if (G.idx === 9) { G.status = "done"; G.xp = Math.round(G.score / 6); record("dengar", { score: G.score, xp: G.xp }); }
+      if (G.idx === G.qs.length - 1) {
+        G.status = "done"; G.xp = Math.round(G.score / 6);
+        if (G.daily && !dailyDone()) { G.bonus = true; G.xp += 50; const st = ctx.getState(); st.games = st.games || {}; st.games.daily = { date: todayKey() }; }
+        record("dengar", { score: G.score, xp: G.xp });
+      }
       else { G.idx++; G.chosen = null; setTimeout(() => sound().play(G.qs[G.idx].w.ar), 50); }
       return ctx.render();
     // kilat
