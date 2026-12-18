@@ -149,25 +149,36 @@ function unitCard(unit, compact = false) {
   </article>`;
 }
 
+function unitMini(unit) {
+  const percent = unitPercent(unit.id);
+  return `<button class="unit-mini tilt ${unit.color}" data-action="open-unit" data-unit="${unit.id}"><span class="um-art">${art("unit-" + unit.id, unit.icon, "unit-art")}</span><b>Unit ${unit.number}: <span lang="ar" dir="rtl">${unit.arabic}</span></b><small>(${escapeHTML(unit.title)})</small><em>${percent > 0 ? percent + "% Selesai" : "Mulai Belajar"}</em></button>`;
+}
+
 function renderHome() {
+  const level = Math.floor(state.xp / 100) + 1, done = games.dailyDone(), wk = totalPercent();
   return `<main class="page home-page">
-    <section class="hero">
+    <section class="hero hero-v2">
       <div class="hero-copy">
         <span class="eyebrow"><span class="eyebrow-dot"></span> RUANG BELAJAR BAHASA ARAB · KELAS VIII</span>
-        <h1>Belajar Bahasa Arab<br><em>Jadi Lebih Menyenangkan</em></h1>
-        <p>Jelajahi dialog, kosakata, tata bahasa, bacaan, dan latihan interaktif berdasarkan buku Bahasa Arab MTs Kelas VIII.</p>
-        <div class="hero-actions"><button class="btn btn-primary" data-action="navigate" data-view="dashboard">▶ Mulai Belajar</button><button class="btn btn-secondary" data-action="navigate" data-view="materi">Jelajahi Materi <span>↗</span></button>${state.profile?.classId ? "" : `<button class="btn btn-secondary" data-action="navigate" data-view="student-login">🎓 Masuk dengan kode kelas</button>`}</div>
-        <div class="hero-note"><span>✓</span> Belajar bertahap · Latihan mandiri · Progres tersimpan</div>
+        <h1>Belajar Bahasa Arab<br><em>Lebih Seru &amp; Interaktif!</em></h1>
+        <p>Platform pembelajaran digital Kelas VIII MTs — dialog, kosakata, tata bahasa, bacaan, dan game dari Buku Siswa Kemenag.</p>
+        <div class="hero-actions"><button class="btn btn-gold" data-action="navigate" data-view="dashboard">👥 Belajar Sekarang</button><button class="btn btn-glass" data-action="navigate" data-view="materi">📚 Jelajahi Materi</button>${state.profile?.classId ? "" : `<button class="btn btn-glass" data-action="navigate" data-view="student-login">🎓 Masuk kode kelas</button>`}</div>
       </div>
       <div class="hero-visual">
-        <div class="hero-glow"></div>
         <span class="float-letter fl1" lang="ar">ب</span><span class="float-letter fl2" lang="ar">ع</span><span class="float-letter fl3" lang="ar">ت</span><span class="float-letter fl4" lang="ar">أ</span>
         <div class="speech-bubble" lang="ar" dir="rtl">أَهْلًا وَسَهْلًا</div>
-        ${art("hero-boy", `<div class="char-fallback boy"><span>👦🏻</span><small lang="ar" dir="rtl">هَيَّا نَتَعَلَّمُ</small></div>`, "hero-char hero-boy")}
-        ${art("hero-girl", `<div class="char-fallback girl"><span>👧🏻</span><small lang="ar" dir="rtl">أَهْلًا</small></div>`, "hero-char hero-girl")}
-        <div class="hero-book tilt"><span>📗</span><div><b>اللُّغَةُ الْعَرَبِيَّةُ</b><small>Buku Bahasa Arab · VIII</small></div></div>
-        <div class="floating-note note-one">💬 Hiwar</div><div class="floating-note note-two">⭐ +10 XP</div>
+        ${art("hero-pair", `<div class="char-fallback boy"><span>👦🏻👧🏻</span></div>`, "hero-pair")}
+        <span class="deco d1">🎧</span><span class="deco d2">🏆</span><span class="deco d3">⭐</span>
       </div>
+    </section>
+
+    <section class="home-dock">
+      <div class="dock-units">${UNITS.map(unitMini).join("")}</div>
+      <aside class="dock-side">
+        <div class="dock-card tilt"><b>Level &amp; XP</b><div class="dock-row"><span class="dock-badge">🏅</span><div><strong>Level ${level}</strong><small>${state.xp.toLocaleString("id-ID")} XP terkumpul</small></div></div></div>
+        <div class="dock-card tilt"><b>Kuis Harian</b><div class="dock-row"><span class="dock-badge">🎧</span><div><small>${done ? "Sudah selesai hari ini ✓" : "Bonus +50 XP menunggumu"}</small><button class="btn btn-gold btn-sm" data-action="daily-start">▶ Mulai</button></div></div></div>
+        <div class="dock-card"><b>Progres Keseluruhan</b><div class="dock-target"><span>${wk}% materi selesai</span>${progressBar(wk)}</div></div>
+      </aside>
     </section>
 
     <section class="section-block">
@@ -380,8 +391,7 @@ function renderUnit() {
   const pct = unitPercent(unit.id);
   return `<main class="page unit-page">
     <button class="back-link" data-action="navigate" data-view="materi">← Kembali ke semua unit</button>
-    <section class="unit-hero ${unit.color}"><div><span class="eyebrow">UNIT ${unit.number} · HALAMAN ${unit.pages}</span><h1>${escapeHTML(unit.title)} <span lang="ar" dir="rtl">${unit.arabic}</span></h1><p>${escapeHTML(unit.intro)}</p><div class="unit-value">✦ Nilai pembelajaran: ${escapeHTML(unit.value)}</div></div><div class="unit-hero-icon">${art("unit-" + unit.id, unit.icon, "unit-hero-art")}</div></section>
-    <div class="unit-progress-overview"><div><b>Progres Unit</b><small>${completedCount(unit.id)} dari 6 bagian inti selesai</small></div><strong>${pct}%</strong>${progressBar(pct)}</div>
+    <section class="unit-hero sec-${section.id} ${unit.color}"><div class="uh-copy"><span class="eyebrow">UNIT ${unit.number} · HALAMAN ${unit.pages}</span><h1><span class="uh-ar" lang="ar" dir="rtl">${section.arabic}</span> — ${escapeHTML(section.label)}</h1><p>${escapeHTML(section.id === "tujuan" ? unit.intro : `${section.sub}. Unit ${unit.number}: ${unit.title}.`)}</p><div class="uh-progress"><div><b>Unit ${unit.number} · ${escapeHTML(unit.title)} <span lang="ar" dir="rtl">${unit.arabic}</span></b><small>${completedCount(unit.id)} dari 6 bagian inti selesai</small>${progressBar(pct)}</div><span class="uh-medal">${pct === 100 ? "🏅" : "⭐"}<b>${pct}%</b></span></div></div><div class="unit-hero-icon">${art("hero-pair", `<span>${unit.icon}</span>`, "unit-hero-art")}</div></section>
     <nav class="lesson-tabs" aria-label="Bagian pembelajaran">${SECTION_LABELS.map((s) => `<button class="lesson-tab ${activeSection === s.id ? "active" : ""} ${sectionDone(unit.id, s.id) ? "done" : ""}" data-action="change-section" data-section="${s.id}"><span>${s.icon}</span><b>${s.label}</b><small lang="ar" dir="rtl">${s.arabic}</small>${sectionDone(unit.id, s.id) ? "<i>✓</i>" : ""}</button>`).join("")}</nav>
     <div class="active-section-title"><div><span>${section.icon}</span><div><h2>${section.label}</h2><small>${section.sub} · Unit ${unit.number}</small></div></div><span class="page-reference">Rujukan buku: hlm. ${unit.pages}</span></div>
     ${content}
@@ -507,6 +517,7 @@ function render() {
     game: games.renderGamePage,
     guru: renderTeacher
   };
+  document.body.classList.toggle("theme-game", view === "game");
   const content = (pages[view] || renderHome)();
   app.innerHTML = `${header()}${content}${footer()}${document.body.classList.contains("profile-open")?renderProfileModal():""}`;
 }

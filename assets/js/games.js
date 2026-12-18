@@ -48,14 +48,16 @@ function record(gameId, result) {
 }
 
 /* ------------------------------ Kamus ------------------------------ */
-let kq = "", kUnit = "all";
-export function resetKamus() { kq = ""; kUnit = "all"; }
+let kq = "", kUnit = "all", kDir = "all";
+export function resetKamus() { kq = ""; kUnit = "all"; kDir = "all"; }
+const favs = () => (ctx.getState().favorites ||= {});
 
 function kamusEntries(scope) {
   const q = kq.trim().toLowerCase(); const qa = stripArabic(kq.trim());
   return unitsOf(scope).flatMap((u) => u.vocabFull.map((v) => ({ ...v, unit: u }))).filter((v) => {
     if (!q) return true;
-    return v.id.toLowerCase().includes(q) || stripArabic(v.ar).includes(qa) || (v.ex && v.ex.id.toLowerCase().includes(q));
+    const inId = v.id.toLowerCase().includes(q) || (v.ex && v.ex.id.toLowerCase().includes(q)), inAr = stripArabic(v.ar).includes(qa);
+    return kDir === "ar" ? inAr : kDir === "id" ? inId : inId || inAr;
   });
 }
 
@@ -66,18 +68,26 @@ export function kamusListHTML(scope) {
   list.forEach((v) => {
     const head = `${v.unit.icon} Unit ${v.unit.number} · ${v.unit.title}`;
     if (!scope || scope === "all") { if (head !== last) { html += `<h3 class="kamus-unit">${esc(head)}</h3>`; last = head; } }
-    html += `<article class="kamus-item"><div class="kamus-main"><b class="arabic" lang="ar" dir="rtl">${esc(v.ar)}</b>${audio(v.ar)}</div><div class="kamus-meaning"><strong>${esc(v.id)}</strong><small>${esc(v.group || "")}</small></div>${v.ex ? `<div class="kamus-ex"><span class="arabic" lang="ar" dir="rtl">${esc(v.ex.ar)}</span>${audio(v.ex.ar)}<small>${esc(v.ex.id)}</small></div>` : ""}</article>`;
+    const fav = Boolean(favs()[v.ar]);
+    html += `<article class="kamus-item"><button class="fav-btn ${fav ? "on" : ""}" data-action="kamus-fav" data-word="${esc(v.ar)}" aria-label="Simpan ke favorit" title="Simpan ke favorit">${fav ? "★" : "☆"}</button><div class="kamus-main"><b class="arabic" lang="ar" dir="rtl">${esc(v.ar)}</b>${audio(v.ar)}</div><div class="kamus-meaning"><strong>${esc(v.id)}</strong><small>${esc(v.group || "")}</small></div>${v.ex ? `<div class="kamus-ex"><span class="arabic" lang="ar" dir="rtl">${esc(v.ex.ar)}</span>${audio(v.ex.ar)}<small>${esc(v.ex.id)}</small></div>` : ""}</article>`;
   });
   return html;
 }
 
 export function kamusBox(scope) {
   const chips = scope === "all" ? `<div class="chip-row kamus-filter">${[["all", "Semua unit"], ...UNITS.map((u) => [u.id, `Unit ${u.number} · ${u.title}`])].map(([id, label]) => `<button class="kw-chip ${kUnit === id ? "chip-on" : ""}" data-action="kamus-unit" data-unit="${id}">${esc(label)}</button>`).join("")}</div>` : "";
-  return `<div class="kamus-box" data-kamus-scope="${scope}"><input class="kamus-search" data-kamus-search type="search" placeholder="Cari kata (Arab atau Indonesia)…" value="${esc(kq)}" autocomplete="off"/>${chips}<div id="kamus-list">${kamusListHTML(scope === "all" ? kUnit : scope)}</div></div>`;
+  const dirs = scope === "all" ? `<div class="dir-toggle">${[["all", "Semua"], ["ar", "ع → Indo"], ["id", "Indo → ع"]].map(([d, l]) => `<button class="${kDir === d ? "on" : ""}" data-action="kamus-dir" data-dir="${d}">${l}</button>`).join("")}</div>` : "";
+  return `<div class="kamus-box" data-kamus-scope="${scope}"><div class="search-row"><input class="kamus-search" data-kamus-search type="search" placeholder="Cari kosakata Arab atau Indonesia… (contoh: هواية / hobi)" value="${esc(kq)}" autocomplete="off"/>${dirs}</div><div id="kamus-list">${kamusListHTML(scope === "all" ? kUnit : scope)}</div></div>`;
 }
 
 export function renderKamusPage() {
-  return `<main class="page kamus-page"><section class="page-title-row"><div><span class="eyebrow">KAMUS MINI</span><h1>Kamus Bahasa Arab Kelas VIII</h1><p>Seluruh kosakata dari 4 unit. Ketuk 🔊 untuk mendengarkan.</p></div><div class="book-year">📖 <span>Kosakata<br><b>${vocabPool("all").length} kata</b></span></div></section><section class="panel">${kamusBox("all")}</section></main>`;
+  const cat = [["all", "📚", "Semua unit", UNITS.reduce((n, u) => n + u.vocabFull.length, 0)], ...UNITS.map((u) => [u.id, u.icon, `Unit ${u.number}: ${u.title}`, u.vocabFull.length])];
+  const all = vocabPool("all"); const fv = all.filter((v) => favs()[v.ar]);
+  return `<main class="page kamus-page"><section class="unit-hero kamus-banner sec-kamus"><div class="uh-copy"><span class="eyebrow">KAMUS MINI</span><h1><span class="uh-ar" lang="ar" dir="rtl">الْقَامُوسُ الرَّقْمِيُّ</span> — Kamus Digital</h1><p>Cari arti kosakata, dengarkan pelafalan audio, dan pelajari contoh kalimat dengan mudah!</p></div><div class="unit-hero-icon">${art("hero-pair", "<span>📖</span>", "unit-hero-art")}</div></section>
+  <div class="kamus-layout"><section class="panel"><h2>Cari Kosakata &amp; Hasil Pencarian</h2>${kamusBox("all")}</section>
+  <aside class="kamus-side"><div class="panel"><h3 class="mini-title">🗂️ Kategori Unit (Kelas 8)</h3>${cat.map(([id, ic, label, n]) => `<button class="cat-row ${kUnit === id ? "on" : ""}" data-action="kamus-unit" data-unit="${id}"><span>${ic} ${esc(label)}</span><b>${n} kata</b></button>`).join("")}</div>
+  <div class="panel"><h3 class="mini-title">❤️ Kata Favorit Saya</h3>${fv.length ? fv.slice(0, 8).map((v) => `<div class="fav-row"><span><b class="arabic" lang="ar" dir="rtl">${esc(v.ar)}</b> <small>${esc(v.id)}</small></span><button class="tiny-audio" data-action="speak" data-text="${esc(v.ar)}" aria-label="Dengarkan">🔊</button></div>`).join("") : `<p class="small-muted">Ketuk ☆ pada kata untuk menyimpannya di sini.</p>`}</div>
+  <div class="panel daily-mini"><h3 class="mini-title">🚀 Tantangan Hari Ini</h3><p>Tebak 5 kata dari audio dan raih bonus XP.</p><button class="btn btn-gold btn-sm" data-action="daily-start">Tebak &amp; Dapatkan +50 XP</button></div></aside></div></main>`;
 }
 export const renderKamusUnit = (unit) => `<div class="panel">${kamusBox(unit.id)}</div>`;
 
@@ -109,7 +119,8 @@ export function renderGamePage() {
 
 function renderHub() {
   const st = ctx.getState(); const rec = st.games || {};
-  return `<main class="page game-page"><section class="page-title-row"><div><span class="eyebrow">MINI GAME</span><h1>Belajar Sambil Bermain</h1><p>Mainkan untuk menguatkan kosakata dan kalimat. Setiap permainan memberi XP.</p></div><div class="book-year">🎮 <span>Pilih materi<br><b>${gScope === "all" ? "Semua unit" : "Unit " + UNITS.find((u) => u.id === gScope).number}</b></span></div></section>
+  const total = Object.entries(rec).filter(([k]) => k !== "daily").reduce((n, [, r]) => n + (r.best || 0), 0);
+  return `<main class="page game-page"><section class="unit-hero game-banner sec-latihan"><div class="uh-copy"><span class="eyebrow">MINI GAME</span><h1><span class="uh-ar" lang="ar" dir="rtl">الْأَلْعَابُ وَالتَّدْرِيبَاتُ</span> — Kuis &amp; Game Seru!</h1><p>Ayo uji kemampuanmu, kumpulkan skor, dan raih XP. Total skor terbaikmu: <b>${total} poin</b>.</p></div><div class="unit-hero-icon">${art("hero-pair", "<span>🏆</span>", "unit-hero-art")}</div></section>
   <section class="panel"><h3 class="mini-title">Materi yang dimainkan</h3><div class="chip-row">${[["all", "Semua unit"], ...UNITS.map((u) => [u.id, `${u.icon} Unit ${u.number} · ${u.title}`])].map(([id, l]) => `<button class="kw-chip ${gScope === id ? "chip-on" : ""}" data-action="game-scope" data-unit="${id}">${esc(l)}</button>`).join("")}</div></section>
   <div class="game-grid">${GAMES.map((g) => { const r = rec[g.id]; return `<article class="panel game-card tilt g-${g.id}"><div class="game-icon">${art("game-" + g.id, g.icon, "game-art")}</div><h2>${g.title}</h2><p>${g.desc}</p><small class="game-best">${r ? `Skor terbaik: <b>${r.best}</b> · dimainkan ${r.plays}×` : "Belum pernah dimainkan"}</small><button class="btn btn-primary" data-action="game-start" data-game="${g.id}">Main sekarang ▶</button></article>`; }).join("")}</div></main>`;
 }
@@ -232,6 +243,8 @@ export function handleGameAction(action, button) {
     case "game-start": return startGame(d.game);
     case "game-back": leaveGame(); return ctx.render();
     case "kamus-unit": kUnit = d.unit; return ctx.render();
+    case "kamus-dir": kDir = d.dir; return ctx.render();
+    case "kamus-fav": { const f = favs(); if (f[d.word]) delete f[d.word]; else f[d.word] = 1; ctx.persist(); return ctx.render(); }
     // susun kata
     case "susun-pick": if (G.status === "right") return; G.picked.push(Number(d.k)); G.status = "play"; G.msg = ""; return ctx.render();
     case "susun-unpick": G.picked.splice(Number(d.pos), 1); G.status = "play"; G.msg = ""; return ctx.render();

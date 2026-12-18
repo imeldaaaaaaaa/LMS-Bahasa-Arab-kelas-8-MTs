@@ -75,10 +75,10 @@ function renderRingkasan(ui, data, units) {
   const inactive = all.filter((s) => !s.last || Date.now() - Date.parse(s.last) > 7 * 86400000);
   const low = all.filter((s) => s.score.avg != null && s.score.avg < 60);
   return `<div class="stat-grid">
-    <div class="stat-card"><span>🏫</span><strong>${data.classes.length}</strong><small>Kelas</small></div>
-    <div class="stat-card"><span>🧑‍🎓</span><strong>${all.length}</strong><small>Siswa terdaftar</small></div>
-    <div class="stat-card"><span>📈</span><strong>${pctText(avgProg)}</strong><small>Rata-rata progres</small></div>
-    <div class="stat-card"><span>🏅</span><strong>${pctText(avgScore)}</strong><small>Rata-rata nilai</small></div></div>
+    <div class="stat-card s-green"><span>🏫</span><div><small>Total kelas</small><strong>${data.classes.length}</strong></div></div>
+    <div class="stat-card s-teal"><span>🧑‍🎓</span><div><small>Siswa terdaftar</small><strong>${all.length}</strong></div></div>
+    <div class="stat-card s-gold"><span>📈</span><div><small>Rata-rata progres</small><strong>${pctText(avgProg)}</strong></div></div>
+    <div class="stat-card s-orange"><span>🏅</span><div><small>Rata-rata nilai</small><strong>${pctText(avgScore)}</strong></div></div></div>
   <section class="panel"><h2>Rekap per kelas</h2><div class="table-scroll"><table class="grammar-table teacher-table"><thead><tr><th>Kelas</th><th>Kode</th><th>Siswa</th><th>Progres rata-rata</th><th>Nilai rata-rata</th><th></th></tr></thead><tbody>
   ${data.classes.map((c) => { const s = buildStudents(data, c.id, units); const sc = s.filter((x) => x.score.avg != null); return `<tr><td><b>${esc(c.name)}</b></td><td><code>${esc(c.join_code)}</code></td><td>${s.length}</td><td>${pctText(mean(s.map((x) => x.pct)))}</td><td>${pctText(mean(sc.map((x) => x.score.avg)))}</td><td class="row-actions"><button class="btn btn-secondary" data-action="teacher-open" data-class="${c.id}" data-tab="progres">Progres</button><button class="btn btn-secondary" data-action="teacher-open" data-class="${c.id}" data-tab="nilai">Nilai</button></td></tr>`; }).join("")}
   </tbody></table></div></section>
@@ -88,7 +88,8 @@ function renderRingkasan(ui, data, units) {
       <h3 class="mini-title">Nilai rata-rata di bawah 60 (${low.length})</h3>${low.length ? `<ul class="plain-list">${low.slice(0, 8).map((s) => `<li><b>${esc(s.member.student_name)}</b> <small>${pctText(s.score.avg)}</small></li>`).join("")}</ul>` : `<p class="small-muted">Tidak ada.</p>`}
     </section>
     <section class="panel"><h2>Progres per unit</h2>${units.map((u) => { const m = mean(all.map((s) => (s.unitDone[u.id].length / CORE.length) * 100)); return `<div class="unit-bar-row"><span>${u.icon} Unit ${u.number} · ${esc(u.title)}</span><b>${pctText(m)}</b>${bar(m || 0)}</div>`; }).join("")}</section>
-  </div>`;
+  </div>
+  <section class="panel"><h2>Aktivitas terbaru siswa</h2>${(() => { const by = Object.fromEntries(data.members.map((m) => [m.student_id, m])); const rec = [...data.results].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 6); return rec.length ? rec.map((r) => { const m = by[r.student_id]; const pct = Math.round((r.score / r.total) * 100); return `<div class="activity-row"><span class="act-ic ${pct >= 60 ? "ok" : "low"}">${pct >= 60 ? "✓" : "!"}</span><div><b>${esc(m?.student_name || "Siswa")}</b><small>${r.kind === "istima" ? "Istima'" : "Latihan"} · ${esc(r.unit_title || r.unit_id)} · Nilai ${pct}</small></div><em>${relTime(r.created_at)}</em></div>`; }).join("") : `<p class="small-muted">Belum ada aktivitas kuis.</p>`; })()}</section>`;
 }
 
 function renderKelas(ui, data, units) {
@@ -139,7 +140,9 @@ export function renderTeacherDashboard(ui, data, units, materiHtml) {
   else if (ui.error) body = `<div class="empty-state error"><span>⚠️</span><b>Data kelas belum dapat dimuat</b><p>${esc(ui.error)}</p><button class="btn btn-primary" data-action="teacher-refresh">Coba lagi</button></div>`;
   else if (!data) body = `<div class="empty-state"><span>⏳</span><b>Memuat data kelas...</b></div>`;
   else body = { ringkasan: renderRingkasan, kelas: renderKelas, progres: renderProgres, nilai: renderNilai }[ui.tab](ui, data, units);
-  return tabs(ui) + `<div class="teacher-body">${body}</div>`;
+  const titles = { ringkasan: "Ikhtisar Kelas", kelas: "Kelas", progres: "Progres Siswa", nilai: "Nilai Siswa", materi: "Materi" };
+  const today = new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short", year: "numeric" });
+  return `<div class="teacher-shell"><aside class="teacher-side"><div class="ts-brand"><span>📖</span><div><b>LMS Bahasa Arab MTs</b><small>Dashboard Guru</small></div></div>${tabs(ui)}</aside><div class="teacher-main"><div class="teacher-topbar"><h2>Dashboard Guru <span>›</span> ${titles[ui.tab] || ""}</h2><span class="date-chip">📅 ${today}</span></div><div class="teacher-body">${body}</div></div></div>`;
 }
 
 /* ------------------------------ CSV ------------------------------ */
