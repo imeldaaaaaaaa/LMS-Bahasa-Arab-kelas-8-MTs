@@ -27,6 +27,22 @@ export const getMode = () => mode;
 export const setRate = (value) => { rate = Number(value) || 1; if (el) el.playbackRate = rate; };
 export const speechSupported = () => typeof window !== "undefined" && "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
 
+// ---- Pilihan suara perempuan: "auto" (suara perempuan perangkat bila ada), "clip" (rekaman situs), atau voiceURI tertentu ----
+const PREF_KEY = "arabicFemaleVoice";
+const FEMALE_NAME = /zariyah|salma|hoda|laila|leila|layla|mariam|maryam|amira|fatima|noura|nora|sara|zeina|zeinab|hala|female|woman|ليلى|مريم|هدى|سلمى|نور|سارة|زينب|فاطمة/i;
+const MALE_NAME = /maged|majed|naayf|nayef|hamed|hamdan|shakir|tarik|tariq|fahed|male\b|\bman\b|ماجد|حامد|شاكر|طارق|نايف/i;
+export const getFemalePref = () => { try { return localStorage.getItem(PREF_KEY) || "auto"; } catch { return "auto"; } };
+export const setFemalePref = (v) => { try { localStorage.setItem(PREF_KEY, v || "auto"); } catch { /* abaikan */ } };
+export const arabicVoices = () => (window.speechSynthesis?.getVoices?.() || []).filter((v) => String(v.lang || "").toLowerCase().startsWith("ar"));
+function femaleVoice() {
+  const pref = getFemalePref();
+  if (pref === "clip") return null;
+  const list = arabicVoices();
+  if (pref !== "auto") return list.find((v) => v.voiceURI === pref) || null;
+  return list.find((v) => FEMALE_NAME.test(v.name) && !MALE_NAME.test(v.name)) || null;
+}
+export const autoFemaleVoiceName = () => { const prev = getFemalePref(); setFemalePref("auto"); const v = femaleVoice(); setFemalePref(prev); return v?.name || ""; };
+
 function arabicVoice() {
   const voices = window.speechSynthesis?.getVoices?.() || [];
   return voices.find((v) => String(v.lang || "").toLowerCase().startsWith("ar")) || null;
@@ -44,6 +60,7 @@ function playOne(item, my) {
   const key = norm(item.text);
   const file = manifest[clipKey(item)];
   mode = "playing";
+  if (item.voice === "f" && speechSupported() && femaleVoice()) return speak(key, my, "f");
   if (file && el) {
     return new Promise((resolve) => {
       const done = (ok) => { el.onended = el.onerror = null; if (my === token && mode !== "paused") mode = "idle"; resolve(ok && my === token); };
@@ -62,11 +79,12 @@ function speak(text, my, voiceKind = "m") {
     if (!speechSupported()) { mode = "idle"; resolve(false); return; }
     const synth = window.speechSynthesis;
     const u = new SpeechSynthesisUtterance(text);
-    const voice = arabicVoice();
+    const fv = voiceKind === "f" ? femaleVoice() : null;
+    const voice = fv || arabicVoice();
     u.lang = voice?.lang || "ar-SA";
     if (voice) u.voice = voice;
     u.rate = Math.min(1.2, 0.8 * rate);
-    if (voiceKind === "f") u.pitch = 1.4;
+    if (voiceKind === "f" && !fv) u.pitch = 1.4;
     u.onend = () => { if (my === token && mode !== "paused") mode = "idle"; resolve(my === token); };
     u.onerror = () => { if (my === token) mode = "idle"; resolve(false); };
     speechUtterance = u;
