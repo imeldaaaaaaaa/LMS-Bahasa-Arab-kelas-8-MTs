@@ -9,6 +9,7 @@ import parselmouth
 from parselmouth.praat import call
 base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MEDIAN = float(sys.argv[1]) if len(sys.argv) > 1 else 205.0
+RANGE = float(sys.argv[4]) if len(sys.argv) > 4 else 1.0
 RATIO = float(sys.argv[2]) if len(sys.argv) > 2 else 1.15
 out_dir = sys.argv[3] if len(sys.argv) > 3 else os.path.join(base, "audio", "clips")
 os.makedirs(out_dir, exist_ok=True)
@@ -21,7 +22,7 @@ for i, (text, fname) in enumerate(female.items(), 1):
     wav = os.path.join(tmp, "in.wav"); wav2 = os.path.join(tmp, "out.wav")
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", src, "-ac", "1", "-ar", "22050", wav], check=True)
     snd = parselmouth.Sound(wav)
-    out = call(snd, "Change gender", 75, 450, RATIO, MEDIAN, 1.0, 1.0)
+    out = call(snd, "Change gender", 75, 450, RATIO, MEDIAN, RANGE, 1.0)
     out.save(wav2, "WAV")
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", wav2, "-af", "loudnorm=I=-18:TP=-2", "-ac", "1", "-ar", "22050",
                     "-codec:a", "libmp3lame", "-b:a", "48k", os.path.join(out_dir, fname)], check=True)
